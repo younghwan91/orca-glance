@@ -2,46 +2,89 @@
 
 # Orca Glance
 
-**Orca 코딩 에이전트가 어떻게 돌고 있는지 Even Realities G2 안경으로 보고, 안경에서 바로 답합니다.**
+**Orca 코딩 에이전트가 어떻게 돌고 있는지 Even Realities G2 안경으로 보고 바로 답합니다.**
 
-[English](README.md) · MIT
+에이전트가 도는 컴퓨터의 로컬 브리지와 Tailscale tailnet 위의 Even Hub 플러그인으로 동작합니다. 안경 화면 문구는 한국어로 나옵니다.
 
-<img src="docs/glasses-question.png" width="420" alt="안경에 뜬 에이전트 질문"> <img src="docs/glasses-confirm.png" width="420" alt="답 확인 화면">
+[![CI](https://github.com/younghwan91/orca-glance/actions/workflows/ci.yml/badge.svg)](https://github.com/younghwan91/orca-glance/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+[시작하기](#시작하기) · [안경 조작](#안경-조작) · [브리지 설정](bridge/README.md) · [문서](#문서) · [English](README.md)
 
 </div>
+
+<p align="center">
+  <img src="docs/glasses-question.png" width="49%" alt="선택지가 있는 에이전트 질문이 G2 안경에 뜬 화면">
+  <img src="docs/glasses-confirm.png" width="49%" alt="답을 보내기 전 G2 안경의 확인 화면">
+</p>
+<p align="center"><sub>G2 안경의 질문 화면과 확인 화면.</sub></p>
 
 [Orca](https://github.com/stablyai/orca)에 일을 맡겨 두고 자리를 비워도 됩니다. 안경에 **답을 기다리는 것**, **작업 중인 것**, **끝난 것**이 한 화면에 보입니다. 질문이나 권한 요청이 온 에이전트를 탭하고 답을 고른 뒤 한 번 더 탭하면 에이전트가 이어서 일합니다.
 
 ## 구조
 
-```
+```text
 G2 안경 ⇄ Even 앱(폰) ── 내 tailnet 안의 HTTPS ──▶ 브리지 ── 로컬 소켓 ──▶ Orca(orcad)
           Orca Glance 플러그인                    에이전트가 도는 컴퓨터
 ```
 
-- **bridge/**: 에이전트가 도는 컴퓨터에서 실행하는 작은 Node 서비스입니다. orcad의 로컬 소켓으로 상태를 읽고 답을 보냅니다. `127.0.0.1`에서 토큰으로 보호된 API를 열고, `tailscale serve`로 내 tailnet에서만 접속되게 합니다.
-- **plugin/**: Even Hub 플러그인입니다. 안경의 현황판·답변 화면과 폰의 설정 화면이 들어 있습니다.
+- **`bridge/`** — 에이전트가 도는 컴퓨터에서 실행하는 작은 Node 서비스입니다. `orcad`의 로컬 소켓으로 상태를 읽고 답을 보냅니다. `127.0.0.1:8765`에서 토큰으로 보호된 API를 열고 `tailscale serve`로 내 tailnet 안에서만 접속되게 합니다.
+- **`plugin/`** — Even Hub 웹 플러그인입니다. 안경의 보드·질문·전체 보기·확인 화면과 폰의 연결 상태 화면이 들어 있습니다.
 
 ## 시작하기
 
-설치 명령은 [English README의 Quick start](README.md#quick-start)와 같습니다. 브리지를 띄우고 `tailscale serve --bg 8765`로 연 다음, 내 주소로 플러그인을 빌드해(`npm run pack -w plugin -- --origin https://<host>.<tailnet>.ts.net`) 개발자 모드로 설치합니다. 폰 화면에 브리지 주소와 토큰을 넣고 **Test connection**을 누릅니다.
+Node 22, 호스트에서 실행 중인 Orca, 호스트와 폰의 Tailscale, 그리고 Even 앱에서 개발자 모드를 켠 G2 안경이 필요합니다.
+
+```bash
+git clone https://github.com/younghwan91/orca-glance && cd orca-glance
+npm ci && npm run build -w bridge
+
+# 1. Start the bridge on the agent host (first run creates ~/.config/orca-glance/config.json)
+node bridge/dist/main.js            # Ctrl+C once the token is created
+tailscale serve --bg 8765           # -> https://YOUR-HOST.YOUR-TAILNET.ts.net
+
+# 2. Build your personal plugin package with the bridge URL and token baked in
+npm run pack -w plugin -- --origin https://YOUR-HOST.YOUR-TAILNET.ts.net
+```
+
+`npm run pack`으로 만든 `plugin/orca-glance.ehpk`를 개발자 모드로 설치하면 폰에서 입력할 것 없이 바로 연결됩니다. 나중에 브리지 주소나 토큰을 바꾸거나 개발 서버(`npm run dev -w plugin` + `npx evenhub qr --url http://<host-tailnet-ip>:5174`, 토큰을 넣지 않음)로 띄울 때만 폰 화면의 **연결 설정 바꾸기**를 엽니다. 백그라운드 `systemd` 서비스로 돌리는 방법은 [bridge/README.md](bridge/README.md)를 보세요.
 
 ## 안경 조작
 
-| 동작 | 현황판 | 질문·승인 | 확인 |
-|---|---|---|---|
-| 스와이프 | 이동 | 답 고르기 | — |
-| 탭 | 열기 | 확인 화면으로 | **전송** |
-| 더블탭 | 종료 | 현황판으로 | 뒤로 |
-| 길게 누르기 | 새로고침 | 다시 읽기 | — |
+| 동작 | 보드 | 질문 · 메시지 | 전체 보기 | 확인 |
+|---|---|---|---|---|
+| 스와이프 | 이동 | 답 고르기 / 스크롤 | 스크롤 | — |
+| 탭 | 항목 열기 | 확인 화면 / `전체 보기` | 질문으로 돌아가기 | **전송** (400 ms 뒤) |
+| 더블탭 | 종료 | 보드로 돌아가기 | 질문으로 돌아가기 | 질문으로 돌아가기 |
+| 길게 누르기 | 새로고침 | 다시 읽기 | — | — |
 
-아이콘: `!` 승인·답 필요, `?` 질문, `*` 작업 중, `v` 완료(`•` 안 읽음).
+- **태그와 순서**: `승인`과 `질문` 행이 맨 위에 두 줄(제목과 요청 내용)로 올라오고 그 아래에 `작업`(경과 시간)과 `완료`(경과 시간, 읽지 않음 `•` 표시)가 이어집니다.
+- **전체 보기와 확인 보호**: 한 화면에 다 안 들어가는 질문은 `전체 보기` 항목으로 스크롤해 끝까지 읽고, 완료·작업 항목에서는 스와이프로 마지막 답변을 읽습니다. 확인 화면은 고른 답을 보여 주며 열린 뒤 400 ms 동안 탭을 무시해 빠른 더블탭으로 잘못 전송하는 일을 막습니다.
+- **멈춤·연결 끊김 배너**: 5분 동안 조작이 없으면 폴링을 멈추고 `멈춤 · N분 전 화면` 배너를 띄우며 연결이 끊겨도 직전 화면을 남깁니다(`연결 끊김 · N분 전 화면`). 멈춤·연결 끊김 상태에서는 아무 제스처나 하면 먼저 새로고침합니다.
+
+## 플러그인이 닫혀 있을 때 알림
+
+Even Hub 플러그인은 닫혀 있을 때 알림을 보낼 수 없습니다. 에이전트가 답을 기다릴 때 안경으로 알림을 받으려면 Even 앱 알림 설정에서 **Orca** Android 앱 알림을 켜 두세요.
 
 ## 안전
 
-- 브리지는 Orca에 대해 사용자 본인과 같은 권한을 가집니다. `127.0.0.1`에서만 열리고 토큰이 있어야 합니다. 인터넷에 직접 열지 말고 `tailscale serve`로만 엽니다.
-- 안경에서는 한 번짜리 답만 보낼 수 있습니다. "항상 허용" 같은 영구 권한은 폰이나 PC에서만 줄 수 있습니다.
-- 답을 보낼 때 질문의 최신 버전과 대조하므로, 다른 곳에서 이미 답한 질문에 두 번 답하지 않습니다.
-- 브리지는 Orca 내부 RPC를 씁니다. Orca를 업데이트하면 `node bridge/scripts/smoke.mjs`로 확인합니다.
+- **tailnet 안에서만 연결**: 브리지는 사용자 본인과 같은 Orca 권한을 가집니다. `127.0.0.1`에서만 열리고 베어러 토큰이 필요하므로 인터넷에 직접 열지 말고 `tailscale serve`로만 노출하세요.
+- **`.ehpk` 파일 비공개**: `npm run pack`으로 만든 `plugin/orca-glance.ehpk`에는 내 브리지 토큰이 들어 있습니다. 본인만 쓰고 남에게 공유하지 마세요. 토큰을 바꿨다면 다시 빌드해야 합니다.
+- **한 번짜리 답만 전송**: "항상 허용"이나 "이 세션 동안 허용" 같은 영구 권한은 폰 전용으로 표시되며 브리지에서도 거부합니다. 다중 선택이나 여러 질문이 묶인 프롬프트는 안경에서 읽기 전용입니다.
+- **질문 버전 대조**: 답을 보낼 때마다 질문의 `itemId`와 최신 `revision`, 실행 펜스를 확인하므로 다른 곳에서 이미 답한 질문에 두 번 답하지 않습니다.
+- **Orca 내부 RPC 사용**: 브리지는 버전 보장이 없는 Orca 내부 RPC(`worktree.ps`, `agentSession.history`, `agentSession.respondTo*`)를 씁니다. Orca를 업데이트한 뒤에는 `node bridge/scripts/smoke.mjs`로 동작을 확인하세요.
 
-Even Realities, Orca와 관계없는 개인 프로젝트입니다. MIT 라이선스.
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [bridge/README.md](bridge/README.md) | 브리지 설정, `systemd` 사용자 서비스, 라이브 smoke 테스트 |
+| [설계 문서](docs/superpowers/specs/2026-12-12-orca-glance-design.md) | 구조, Orca RPC 세부 사항, 설계 선택 |
+| [UX v2 노트](docs/superpowers/specs/2026-12-12-orca-glance-ux-v2.md) | 한국어 보드, 멈춤 배너, 토큰 내장 패키징, 확인 보호 |
+| [Phase 1 기록](docs/ledger.md) | 진행 현황과 남은 작업 |
+
+Even Realities, Orca와 관계없는 개인 프로젝트입니다.
+
+## 라이선스
+
+MIT — [LICENSE](LICENSE) 참고.

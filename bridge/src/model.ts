@@ -11,6 +11,10 @@ export type StatusItem = {
   summary: string
   unread: boolean
   updatedAt: number
+  /** When the agent entered its current state (Orca's stateStartedAt). */
+  since: number
+  /** For agents waiting on the user: what kind of prompt is open. */
+  prompt?: 'approval' | 'question'
 }
 
 export type Status = { counts: Record<AgentState, number>; items: StatusItem[] }
@@ -74,9 +78,10 @@ export function toStatus(ps: unknown, now: number): Status {
         state,
         title: squash(a.conversationName) || squash(a.taskTitle) || squash(a.displayName) || basename(w.path),
         workspace: basename(w.path),
-        summary: clip(summary || (state === 'blocked' || state === 'waiting' ? 'Waiting for your answer' : ''), SUMMARY_MAX),
+        summary: clip(summary || (state === 'blocked' || state === 'waiting' ? '답을 기다려요' : ''), SUMMARY_MAX),
         unread: Boolean(w.unread),
         updatedAt,
+        since: Number(a.stateStartedAt) || updatedAt,
       })
     }
   }
@@ -146,4 +151,10 @@ export function lastMessage(history: unknown): string {
 
 export function fenceOf(history: unknown): unknown {
   return pageOf(history).fence
+}
+
+/** A needs-you row told by its open prompt: its kind, and its text as the summary. */
+export function withPrompt(item: StatusItem, p: PendingPrompt | null): StatusItem {
+  if (!p) return item
+  return { ...item, prompt: p.kind, summary: clip(squash(p.text), SUMMARY_MAX) || item.summary }
 }

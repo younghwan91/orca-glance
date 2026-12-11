@@ -55,3 +55,18 @@ export function wrap(s: string, cols: number): string[] {
   }
   return out
 }
+
+/** textContainerUpgrade rejects content over about 1000 UTF-8 bytes (simulator, SDK 0.0.16). */
+export const MAX_BYTES = 990
+const enc = new TextEncoder()
+
+/** Drops whole trailing lines (then cuts the last one) until `s` fits in MAX_BYTES. */
+export function fitBytes(s: string, max = MAX_BYTES): string {
+  if (enc.encode(s).length <= max) return s
+  const lines = s.split('\n')
+  while (lines.length > 1 && enc.encode(lines.join('\n')).length > max) lines.pop()
+  let last = lines.pop() ?? ''
+  const head = lines.length ? lines.join('\n') + '\n' : ''
+  while (last && enc.encode(head + last + '…').length > max) last = [...last].slice(0, -1).join('')
+  return head + last + (enc.encode(head + last).length < enc.encode(s).length ? '…' : '')
+}

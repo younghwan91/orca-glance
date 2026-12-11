@@ -12,6 +12,8 @@ export function parseSettings(raw: unknown): Settings {
 
 export type PhoneProps = {
   settings: Settings
+  /** True when `pack` built the connection in: the fields are tucked away. */
+  built: boolean
   onSave: (s: Settings) => Promise<void>
   /** Returns a line describing the connection result. */
   onTest: (s: Settings) => Promise<string>
@@ -24,9 +26,10 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: 
   return e
 }
 
-/** Phone companion page: where the bridge lives and its token. */
+/** Phone companion page: connection status first, connection settings tucked away. */
 export function renderPhone(root: HTMLElement, p: PhoneProps): void {
   root.innerHTML = ''
+  const statusLine = el('p', '연결 확인 중…', 'status')
   const form = el('form') as HTMLFormElement
   const origin = el('input') as HTMLInputElement
   origin.placeholder = 'https://your-host.your-tailnet.ts.net'
@@ -35,32 +38,36 @@ export function renderPhone(root: HTMLElement, p: PhoneProps): void {
   origin.autocapitalize = 'off'
   const token = el('input') as HTMLInputElement
   token.type = 'password'
-  token.placeholder = 'Bridge token'
+  token.placeholder = '브리지 토큰'
   token.value = p.settings.token
   token.autocomplete = 'off'
-  const save = el('button', 'Save') as HTMLButtonElement
+  const save = el('button', '저장') as HTMLButtonElement
   save.type = 'submit'
-  const test = el('button', 'Test connection', 'secondary') as HTMLButtonElement
-  test.type = 'button'
   const msg = el('p', '', 'msg')
   const current = (): Settings => ({ origin: origin.value.trim().replace(/\/+$/, ''), token: token.value.trim() })
+  const test = async (s: Settings) => {
+    statusLine.textContent = s.origin && s.token ? await p.onTest(s) : '아직 연결 정보가 없어요 — 아래에서 입력하세요'
+  }
 
   form.onsubmit = async e => {
     e.preventDefault()
     await p.onSave(current())
-    msg.textContent = 'Saved'
+    msg.textContent = '저장했어요'
+    await test(current())
   }
-  test.onclick = async () => {
-    msg.textContent = 'Testing…'
-    msg.textContent = await p.onTest(current())
-  }
+  form.append(el('label', '브리지 주소'), origin, el('label', '토큰'), token, save, msg)
 
-  form.append(el('label', 'Bridge URL'), origin, el('label', 'Token'), token, save, test)
+  const settings = el('details')
+  settings.open = !p.built && !(p.settings.origin && p.settings.token)
+  settings.append(el('summary', '연결 설정 바꾸기'), form)
+
   root.append(
     el('h1', 'Orca Glance'),
-    el('p', 'Glasses: swipe to move, tap to open or pick, tap again to send, double-tap to go back, long press to refresh.', 'hint'),
-    form,
-    msg,
-    el('p', 'Permanent permissions ("always allow") can only be granted on the phone or PC, never from the glasses.', 'legal'),
+    statusLine,
+    el('p', '안경: 스와이프로 이동, 탭으로 열기·고르기, 한 번 더 탭하면 보내기. 더블탭은 뒤로, 길게 누르면 새로고침.', 'hint'),
+    el('p', '플러그인이 닫혀 있을 때 알림은 Orca 앱 알림을 Even 앱이 안경으로 보내 줘야 받을 수 있어요. Even 앱 알림 설정에서 Orca를 켜 두세요.', 'hint'),
+    settings,
+    el('p', '"항상 허용", "이 세션 동안 허용" 같은 권한은 안경에서 보낼 수 없어요. Orca 앱이나 PC에서 주세요.', 'legal'),
   )
+  void test(p.settings)
 }

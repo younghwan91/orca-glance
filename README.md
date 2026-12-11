@@ -4,69 +4,88 @@
 
 **See what your Orca coding agents are doing — and answer them — from Even Realities G2 glasses.**
 
-[한국어](README.ko.md) · MIT
+A local bridge on your agent host plus an Even Hub plugin over your Tailscale tailnet. Glasses UI copy is Korean.
 
-<img src="docs/glasses-question.png" width="420" alt="A question from an agent on the glasses"> <img src="docs/glasses-confirm.png" width="420" alt="Confirming the answer">
+[![CI](https://github.com/younghwan91/orca-glance/actions/workflows/ci.yml/badge.svg)](https://github.com/younghwan91/orca-glance/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
+[Quick start](#quick-start) · [On the glasses](#on-the-glasses) · [Bridge setup](bridge/README.md) · [Docs](#docs) · [한국어](README.ko.md)
 
 </div>
 
-You hand work to agents in [Orca](https://github.com/stablyai/orca) and walk away. Orca Glance puts a board on your glasses: which agents are **waiting for you**, which are **working**, which are **done**. Tap one that asks a question or needs a permission, pick an answer, tap again to send, and the agent carries on.
+<p align="center">
+  <img src="docs/glasses-question.png" width="49%" alt="An agent question with selectable answers on the G2 glasses">
+  <img src="docs/glasses-confirm.png" width="49%" alt="Confirmation screen before sending an answer from the G2 glasses">
+</p>
+<p align="center"><sub>Question and confirm screens (simulator).</sub></p>
+
+You hand work to agents in [Orca](https://github.com/stablyai/orca) and walk away. Orca Glance puts a status board on your glasses: which agents need an **approval** or **answer**, which are **working**, and which are **done**. Tap a prompt, pick an option, tap again to confirm, and the agent carries on.
 
 ## How it works
 
-```
+```text
 G2 glasses ⇄ Even app (phone) ── HTTPS in your tailnet ──▶ bridge ── local socket ──▶ Orca (orcad)
              Orca Glance plugin                            on the machine running your agents
 ```
 
-- **bridge/** — a small Node service on the machine where Orca's host and your agents run. It reads agent status and sends your answers through orcad's local socket, and serves a token-protected API on `127.0.0.1`. `tailscale serve` makes it reachable from your phone, and only from your tailnet.
-- **plugin/** — the Even Hub plugin: the board and answer screens on the glasses, and a settings page on the phone.
+- **`bridge/`** — a Node service on the agent host that reads agent status and sends answers over `orcad`'s local socket, serving a bearer-token API on `127.0.0.1:8765` exposed only inside your tailnet via `tailscale serve`.
+- **`plugin/`** — the Even Hub web plugin with the board, prompt, full-text, and confirm screens on the glasses plus a phone status page.
 
 ## Quick start
 
-Requires Node 22, Orca running on the host, Tailscale on the host and phone, and a G2 with Developer Mode on in the Even Realities app.
+Requires Node 22, Orca running on the host, Tailscale on the host and phone, and a G2 with Developer Mode enabled in the Even app.
 
 ```bash
 git clone https://github.com/younghwan91/orca-glance && cd orca-glance
 npm ci && npm run build -w bridge
 
-# 1. Bridge (on the agent host)
-node bridge/dist/main.js                 # first run prints your token once; Ctrl+C after
-ln -s "$PWD/bridge/deploy/orca-glance-bridge.service" ~/.config/systemd/user/
-systemctl --user daemon-reload && systemctl --user enable --now orca-glance-bridge
-sudo loginctl enable-linger "$USER"     # keep it running without a login
-tailscale serve --bg 8765               # → https://<host>.<tailnet>.ts.net
+# 1. Start the bridge on the agent host (first run creates ~/.config/orca-glance/config.json)
+node bridge/dist/main.js            # Ctrl+C once the token is created
+tailscale serve --bg 8765           # -> https://YOUR-HOST.YOUR-TAILNET.ts.net
 
-# 2. Plugin, built for your bridge
-npm run pack -w plugin -- --origin https://<host>.<tailnet>.ts.net
-npx evenhub qr --url http://<host-tailnet-ip>:5174   # or install plugin/orca-glance.ehpk
+# 2. Build your personal plugin package with the bridge URL and token baked in
+npm run pack -w plugin -- --origin https://YOUR-HOST.YOUR-TAILNET.ts.net
 ```
 
-On the phone page enter the bridge URL and token, then **Test connection**.
+Install `plugin/orca-glance.ehpk` in Developer Mode — it connects automatically with no typing on the phone. Open **연결 설정 바꾸기** on the phone page only if you change the bridge later or use the dev server (`npm run dev -w plugin` + `npx evenhub qr --url http://<host-tailnet-ip>:5174`, which never embeds the token). For a persistent `systemd` setup, see [bridge/README.md](bridge/README.md).
 
 ## On the glasses
 
-| Gesture | Board | Question / approval | Confirm |
-|---|---|---|---|
-| Swipe | move | choose an answer | — |
-| Tap | open | go to confirm | **send** |
-| Double-tap | exit | back to board | back |
-| Long press | refresh | reload | — |
+| Gesture | Board | Prompt / message | Full view | Confirm |
+|---|---|---|---|---|
+| Swipe | move | choose option / scroll | scroll | — |
+| Tap | open item | confirm / open `전체 보기` | back to prompt | **send** (after 400 ms) |
+| Double-tap | exit | back to board | back to prompt | back to prompt |
+| Long press | refresh | reload | — | — |
 
-Board icons: `!` needs approval or an answer, `?` question, `*` working, `v` done (`•` = unread).
+- **Tags & order**: `승인` (approval) and `질문` (question) rows stay on top with two lines (title and what is asked), followed by `작업` (working, with elapsed time) and `완료` (done, with age and `•` when unread).
+- **Full text & confirm guard**: prompts that do not fit add a `전체 보기` entry for scrolling the full text; confirm shows your chosen answer and ignores taps for 400 ms so a fast double-tap cannot send by accident.
+- **Full screen**: every screen uses the whole 576×288 display — about 58 cells by 10 lines.
+- **Stale banner**: polling pauses after 5 minutes without input (`멈춤 · N분 전 화면`) or shows connection errors (`연결 끊김 · N분 전 화면`); any gesture wakes and refreshes the board first.
+
+## Alerts while closed
+
+Even Hub plugins cannot push notifications when closed. Enable notifications for the **Orca** Android app inside the **Even** app's notification settings so Even mirrors "needs you" alerts to your glasses.
 
 ## Safety
 
-- The bridge has the same access to Orca as you do. It listens on `127.0.0.1` only and needs a bearer token; expose it with `tailscale serve`, never to the internet.
-- The glasses send only one-time answers. "Always allow" style permissions are shown but can only be granted on the phone or PC.
-- Every answer is checked against the prompt's current revision, so a prompt you already answered elsewhere is never answered twice.
-- The bridge uses Orca's internal RPC (`worktree.ps`, `agentSession.history`, `agentSession.respondTo*`), which may change between Orca releases. After updating Orca run `node bridge/scripts/smoke.mjs`.
+- **Tailnet-only bridge**: the bridge holds the same Orca access you do, binds to `127.0.0.1` only, and requires a bearer token. Expose it via `tailscale serve`, never to the public internet.
+- **Keep `.ehpk` private**: `npm run pack` embeds your bridge token into `plugin/orca-glance.ehpk`. Build it only for yourself, never share the file, and rebuild after rotating your token.
+- **One-time answers only**: permanent grants ("always allow", "allow for this session") are shown as phone-only and refused by the bridge; multi-select or multi-question prompts are read-only on the glasses.
+- **Revision-checked sends**: every answer checks the prompt's `itemId`, `revision`, and runtime fence so prompts answered elsewhere are never answered twice.
+- **Internal Orca RPC**: the bridge calls unversioned Orca internals (`worktree.ps`, `agentSession.history`, `agentSession.respondTo*`). After updating Orca, run `node bridge/scripts/smoke.mjs`.
 
 ## Docs
 
-| | |
+| Doc | What's inside |
 |---|---|
-| [bridge/README.md](bridge/README.md) | Bridge setup and smoke test |
-| [Design](docs/superpowers/specs/2026-12-12-orca-glance-design.md) | Why it is built this way |
+| [bridge/README.md](bridge/README.md) | Bridge setup, `systemd` user service, and live smoke test |
+| [Design spec](docs/superpowers/specs/2026-12-12-orca-glance-design.md) | Architecture, Orca RPC details, and trade-offs |
+| [UX v2 notes](docs/superpowers/specs/2026-12-12-orca-glance-ux-v2.md) | Korean board layout, stale banners, baked-in pack, and confirm guard |
+| [Phase 1 ledger](docs/ledger.md) | Status log and open items |
 
-Not affiliated with Even Realities or Orca. MIT License.
+Not affiliated with Even Realities or Orca.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
