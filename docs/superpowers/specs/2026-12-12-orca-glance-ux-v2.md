@@ -20,3 +20,7 @@ Deferred: answer chaining, phone companion view, 6-digit pairing, `npm run setup
 - A line holds about 58 cells (29 Hangul, ~58 digits) before the font wraps; the 288 px screen shows 10 lines. Every screen uses all 10: board = header + 9 rows, prompt = header + 3 text lines + `(+N줄)` + blank + 4 options, message and full view = header + 9 lines, confirm shows up to 3 lines of the question.
 - `textContainerUpgrade` returns `false` above about 1000 UTF-8 bytes (330 Hangul pass, 340 fail; 990 Latin pass, 1000 fail). Line count is not limited. `fitBytes` trims every screen to 990 bytes at a line edge before sending.
 - `plugin/test/board.test.ts` "screen budget" checks lines, cells and bytes for each screen.
+
+## Icons (2026-12-12)
+
+The simulator font draws geometric symbols but not colour emoji (✅ 🔴 🤖 ✓ ✔ ⏳ ↻ ◉ ► ♦ ☑ show as boxes or blanks). Rows and headers use only drawable glyphs, listed in `RENDERABLE` (`plugin/src/text.ts`): `▲` approval, `◆` question, `▶` working, `●` done unread, `○` done, `◎` nothing to check, `▼` more, `¶` full view, `※` connection problem, `■` paused, `→` sent, `①…⑨` options. They take about two cells, like Hangul. Header: `응답 필요 N · ▲a ◆q ▶w ●u ○d` (zero kinds omitted). `clean()` drops undrawable emoji from agent-written text. Tests check every glyph on the main screens is in `RENDERABLE`. Real-glasses check pending: firmware font may differ from the simulator.

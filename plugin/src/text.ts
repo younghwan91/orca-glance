@@ -1,7 +1,12 @@
-// Text fitting for the glasses font: Hangul, CJK and emoji take about two Latin cells.
+// Text fitting for the glasses font: Hangul, CJK, the geometric symbols we use
+// as icons and emoji take about two Latin cells (measured in the simulator).
 
 const isWide = (cp: number) =>
   (cp >= 0x1100 && cp <= 0x115f) ||
+  cp === 0x00b6 || cp === 0x203b || // ¶ ※
+  (cp >= 0x2190 && cp <= 0x21ff) || // arrows
+  (cp >= 0x2460 && cp <= 0x24ff) || // ① ⑴
+  (cp >= 0x25a0 && cp <= 0x26ff) || // ▲ ● ★ ♥ …
   (cp >= 0x2e80 && cp <= 0xa4cf) ||
   (cp >= 0xac00 && cp <= 0xd7a3) ||
   (cp >= 0xf900 && cp <= 0xfaff) ||
@@ -69,4 +74,18 @@ export function fitBytes(s: string, max = MAX_BYTES): string {
   const head = lines.length ? lines.join('\n') + '\n' : ''
   while (last && enc.encode(head + last + '…').length > max) last = [...last].slice(0, -1).join('')
   return head + last + (enc.encode(head + last).length < enc.encode(s).length ? '…' : '')
+}
+
+/** Non-ASCII glyphs the glasses font draws (checked in the simulator). App copy uses only these. */
+export const RENDERABLE = new Set([...'•·…—–▲△▼▽▶◀◆◇■□●○◎★☆→←↑↓①②③④⑤⑥⑦⑧⑨⑴⑵※§¶†‡°±×÷♪♥♣♠│─┌┐└┘├┤┬┴┼█░▒▓'])
+
+/** Removes emoji and pictographs the glasses font cannot draw (they show as boxes or blanks). */
+export function clean(s: string): string {
+  let out = ''
+  for (const ch of s) {
+    const cp = ch.codePointAt(0) ?? 0
+    const pictograph = cp >= 0x1f000 || (cp >= 0x2300 && cp <= 0x23ff) || (cp >= 0x2600 && cp <= 0x27bf) || cp === 0xfe0f || cp === 0x200d
+    if (!pictograph || RENDERABLE.has(ch)) out += ch
+  }
+  return out.replace(/ {2,}/g, ' ').trim()
 }
