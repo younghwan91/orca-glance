@@ -1,0 +1,22 @@
+{
+  "worktrees": [
+    { "path": "/home/u/git/alpha", "unread": true, "agents": [
+      { "paneKey": "structured-agent-session-s-blocked:aa", "parentPaneKey": null, "state": "blocked", "conversationName": "Deploy alpha", "lastAssistantMessage": "Running deploy", "toolName": "Bash", "toolInput": { "command": "npm run deploy" }, "updatedAt": 1000 },
+      { "paneKey": "structured-agent-session-s-child:bb", "parentPaneKey": "structured-agent-session-s-blocked:aa", "state": "working", "conversationName": "sub", "lastAssistantMessage": "x", "updatedAt": 1000 }
+    ] },
+    { "path": "/home/u/git/beta", "unread": false, "agents": [
+      { "paneKey": "structured-agent-session-s-waiting:cc", "parentPaneKey": null, "state": "waiting", "conversationName": null, "lastAssistantMessage": "Which   strategy\nshould I use?", "updatedAt": 900 },
+      { "paneKey": "terminal:dd", "parentPaneKey": null, "state": "working", "conversationName": "term", "updatedAt": 900 }
+    ] },
+    { "path": "/home/u/git/gamma", "unread": false, "agents": [
+      { "paneKey": "structured-agent-session-s-working:ee", "parentPaneKey": null, "state": "working", "conversationName": "Backtest", "lastAssistantMessage": "Step 3/5", "updatedAt": 800 },
+      { "paneKey": "structured-agent-session-s-done-old:ff", "parentPaneKey": null, "state": "done", "conversationName": "Old", "lastAssistantMessage": "done long ago", "updatedAt": 1 }
+    ] },
+    { "path": "/home/u/git/delta", "unread": true, "agents": [
+      { "paneKey": "structured-agent-session-s-done-unread:gg", "parentPaneKey": null, "state": "done", "conversationName": "Report", "lastAssistantMessage": "Report ready", "updatedAt": 500 }
+    ] },
+    { "path": "/home/u/git/eps", "unread": false, "agents": [
+      { "paneKey": "structured-agent-session-s-done-read:hh", "parentPaneKey": null, "state": "done", "conversationName": "Cleanup", "lastAssistantMessage": "Cleaned", "updatedAt": 700 }
+    ] }
+  ]
+}

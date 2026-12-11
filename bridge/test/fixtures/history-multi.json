@@ -1,0 +1,9 @@
+{ "ok": true, "page": { "fence": 7, "actionablePromptIds": ["q2"], "items": [
+  { "itemId": "q2", "revision": 1, "body": { "kind": "question", "question": "Setup",
+    "options": [],
+    "questions": [
+      { "id": "x", "question": "Name?", "multiSelect": false, "options": [{ "id": "1", "label": "one" }] },
+      { "id": "y", "question": "Tags?", "multiSelect": true, "options": [{ "id": "2", "label": "two" }] }
+    ],
+    "resolution": { "state": "pending" } } }
+] } }

@@ -1,0 +1,5 @@
+{ "ok": true, "page": { "fence": 7, "actionablePromptIds": ["q1"], "items": [
+  { "itemId": "q1", "revision": 2, "body": { "kind": "question", "question": "Which strategy?",
+    "options": [{ "id": "a", "label": "Strategy A" }, { "id": "b", "label": "Strategy B" }],
+    "resolution": { "state": "pending" } } }
+] } }
