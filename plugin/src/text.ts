@@ -1,0 +1,57 @@
+// Text fitting for the glasses font: Hangul, CJK and emoji take about two Latin cells.
+
+const isWide = (cp: number) =>
+  (cp >= 0x1100 && cp <= 0x115f) ||
+  (cp >= 0x2e80 && cp <= 0xa4cf) ||
+  (cp >= 0xac00 && cp <= 0xd7a3) ||
+  (cp >= 0xf900 && cp <= 0xfaff) ||
+  (cp >= 0xfe30 && cp <= 0xfe4f) ||
+  (cp >= 0xff00 && cp <= 0xff60) ||
+  (cp >= 0xffe0 && cp <= 0xffe6) ||
+  (cp >= 0x1f300 && cp <= 0x1faff) ||
+  (cp >= 0x20000 && cp <= 0x3fffd)
+
+const cellsOf = (ch: string) => (isWide(ch.codePointAt(0) ?? 0) ? 2 : 1)
+
+/** Display width in Latin cells. */
+export function width(s: string): number {
+  let w = 0
+  for (const ch of s) w += cellsOf(ch)
+  return w
+}
+
+/** Cuts to `max` cells (never splitting a surrogate pair), ending with … when cut. */
+export function truncate(s: string, max: number): string {
+  if (width(s) <= max) return s
+  let out = ''
+  let w = 0
+  for (const ch of s) {
+    const c = cellsOf(ch)
+    if (w + c > max - 1) break
+    out += ch
+    w += c
+  }
+  return out + '…'
+}
+
+/** Wraps text to `cols` cells per line, breaking at spaces when it can. */
+export function wrap(s: string, cols: number): string[] {
+  const out: string[] = []
+  for (const para of s.split('\n')) {
+    let rest = [...para]
+    if (rest.length === 0) { out.push(''); continue }
+    while (width(rest.join('')) > cols) {
+      // longest prefix that fits
+      let n = 0
+      let w = 0
+      while (n < rest.length && w + cellsOf(rest[n]) <= cols) w += cellsOf(rest[n++])
+      let cut = rest.lastIndexOf(' ', n)
+      if (cut <= 0) cut = Math.max(1, n)
+      out.push(rest.slice(0, cut).join('').trimEnd())
+      rest = rest.slice(cut)
+      while (rest[0] === ' ') rest.shift()
+    }
+    if (rest.length) out.push(rest.join(''))
+  }
+  return out
+}

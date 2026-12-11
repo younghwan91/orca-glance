@@ -11,6 +11,8 @@ class HttpError extends Error {
 }
 
 const STATUS_CACHE_MS = 1000
+/** Orca's refusals that mean the prompt moved on since we read it. */
+const STALE_CODES = new Set(['agent_session_item_revision_stale', 'agent_session_already_resolved', 'agent_session_stale_fence'])
 const MAX_BODY = 16 * 1024
 
 // Compare digests so token length never leaks and timingSafeEqual always gets equal lengths.
@@ -62,7 +64,7 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     const h = await history(id)
     const p = pendingPrompt(h)
     if (!p || p.itemId !== itemId || p.revision !== revision) throw new HttpError(409, 'stale')
-    if (p.readOnly || optionId.endsWith('_always')) throw new HttpError(403, 'permanent_option')
+    if (p.readOnly) throw new HttpError(403, 'permanent_option')
     const opt = p.options.find(o => o.id === optionId)
     if (!opt) throw new HttpError(400, 'unknown_option')
     if (opt.phoneOnly) throw new HttpError(403, 'permanent_option')
@@ -74,7 +76,12 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     const [method, fpMethod] = p.kind === 'approval'
       ? ['agentSession.respondToApproval', 'agentSession.respondTo:approval']
       : ['agentSession.respondToQuestion', 'agentSession.respondTo:question']
-    await rpc.call(method, { envelope: makeEnvelope(fpMethod, id, fenceOf(h), fields), ...fields })
+    try {
+      await rpc.call(method, { envelope: makeEnvelope(fpMethod, id, fenceOf(h), fields), ...fields })
+    } catch (e) {
+      if (e instanceof OrcaError && e.orcaCode && STALE_CODES.has(e.orcaCode)) throw new HttpError(409, 'stale')
+      throw e
+    }
     cache = null
     return { ok: true }
   }

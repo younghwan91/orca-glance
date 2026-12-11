@@ -93,7 +93,7 @@ G2 glasses ⇄ Even app (phone) ── HTTPS over Tailscale ──▶ bridge (si
 
 ### Build-time configuration
 
-- `BRIDGE_ORIGIN` (e.g. `https://simnode.tailnet.ts.net`) is injected into `app.json`'s network whitelist at pack time; the repo ships a placeholder. README explains building your own `.ehpk` and installing via developer mode / QR.
+- `BRIDGE_ORIGIN` (e.g. `https://YOUR-HOST.YOUR-TAILNET.ts.net`) is injected into `app.json`'s network whitelist at pack time; the repo ships a placeholder. README explains building your own `.ehpk` and installing via developer mode / QR.
 
 ## Testing and checks
 

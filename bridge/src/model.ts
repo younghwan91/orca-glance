@@ -74,7 +74,7 @@ export function toStatus(ps: unknown, now: number): Status {
         state,
         title: squash(a.conversationName) || squash(a.taskTitle) || squash(a.displayName) || basename(w.path),
         workspace: basename(w.path),
-        summary: clip(summary, SUMMARY_MAX),
+        summary: clip(summary || (state === 'blocked' || state === 'waiting' ? 'Waiting for your answer' : ''), SUMMARY_MAX),
         unread: Boolean(w.unread),
         updatedAt,
       })
@@ -89,13 +89,16 @@ export function toStatus(ps: unknown, now: number): Status {
 
 const pageOf = (history: any) => history?.page ?? history ?? {}
 
-const optionsOf = (raw: unknown, permanentPhoneOnly: boolean): PromptOption[] =>
+/** Approval options the glasses may send: one-time decisions only, by Orca's intent. */
+const ONE_TIME_INTENTS = new Set(['allow_once', 'reject_once'])
+
+const optionsOf = (raw: unknown, isApproval: boolean): PromptOption[] =>
   (Array.isArray(raw) ? raw : [])
     .filter(o => o && typeof o.id === 'string')
     .map(o => ({
       id: o.id,
       label: squash(o.label) || o.id,
-      phoneOnly: permanentPhoneOnly && o.id.endsWith('_always'),
+      phoneOnly: isApproval && !ONE_TIME_INTENTS.has(o.intent),
     }))
 
 export function pendingPrompt(history: unknown): PendingPrompt | null {

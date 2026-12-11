@@ -91,11 +91,11 @@ describe('POST /items/:id/answer', () => {
   it('answers an approval with a valid envelope', async () => {
     const s = stubRpc({ 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => ({ ok: true }) })
     const req = await start(s.rpc)
-    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow_once' })
+    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })
     expect(r.status).toBe(200)
     const call = s.calls.find(c => c.method === 'agentSession.respondToApproval')!
     const { envelope, ...fields } = call.params
-    expect(fields).toEqual({ itemId: 'ap1', expectedRevision: 4, optionId: 'allow_once' })
+    expect(fields).toEqual({ itemId: 'ap1', expectedRevision: 4, optionId: 'allow' })
     expect(envelope.sessionId).toBe('s-blocked')
     expect(envelope.expectedRuntimeFence).toBe(13)
     expect(envelope.payloadFingerprint).toBe(payloadFingerprint('agentSession.respondTo:approval', 's-blocked', fields))
@@ -123,7 +123,7 @@ describe('POST /items/:id/answer', () => {
   it('answer with old revision → 409 stale', async () => {
     const s = stubRpc({ 'agentSession.history': () => approval })
     const req = await start(s.rpc)
-    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 3, optionId: 'allow_once' })
+    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 3, optionId: 'allow' })
     expect(r.status).toBe(409)
     expect(await r.json()).toEqual({ error: 'stale' })
     expect(s.calls.some(c => c.method.startsWith('agentSession.respondTo'))).toBe(false)
@@ -132,9 +132,19 @@ describe('POST /items/:id/answer', () => {
   it('refuses permanent options with 403', async () => {
     const s = stubRpc({ 'agentSession.history': () => approval })
     const req = await start(s.rpc)
-    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow_always' })
+    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allowForSession' })
     expect(r.status).toBe(403)
     expect(await r.json()).toEqual({ error: 'permanent_option' })
+  })
+
+  it('maps Orca stale refusals to 409 stale', async () => {
+    for (const code of ['agent_session_item_revision_stale', 'agent_session_already_resolved', 'agent_session_stale_fence']) {
+      const s = stubRpc({ 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => { throw new OrcaError('rpc', 'x', code) } })
+      const req = await start(s.rpc)
+      const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })
+      expect(r.status).toBe(409)
+      expect(await r.json()).toEqual({ error: 'stale' })
+    }
   })
 
   it('refuses read-only prompts with 403', async () => {

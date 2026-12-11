@@ -21,7 +21,9 @@ function fakeOrca(dir: string, token: string, handler: Handler, name = 'o.sock')
       while ((i = buf.indexOf('\n')) >= 0) {
         const req = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1)
         seen.push(req)
-        handler(req, o => sock.write(JSON.stringify(o) + '\n'))
+        const w: any = (o: unknown) => sock.write(JSON.stringify(o) + '\n')
+        w.raw = (b: Buffer) => sock.write(b)
+        handler(req, w)
       }
     })
   })
@@ -51,6 +53,17 @@ describe('OrcaRpc.call', () => {
     expect(r).toEqual({ n: 1 })
     expect(f.seen[0]).toMatchObject({ authToken: 'tok', method: 'worktree.ps', params: { a: 1 } })
     expect(typeof f.seen[0].id).toBe('string')
+  })
+
+  it('keeps multi-byte text intact when a reply is split mid-character', async () => {
+    const d = tmp()
+    const f = fakeOrca(d, 't', (req, w) => {
+      const line = Buffer.from(JSON.stringify({ id: req.id, ok: true, result: '한글😀' }) + '\n')
+      const cut = line.indexOf(Buffer.from('한')) + 1
+      ;(w as any).raw(line.subarray(0, cut)); setTimeout(() => (w as any).raw(line.subarray(cut)), 20)
+    })
+    await f.ready
+    expect(await new OrcaRpc({ dir: d }).call('x')).toBe('한글😀')
   })
 
   it('maps ok:false to OrcaError rpc', async () => {
