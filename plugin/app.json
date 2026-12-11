@@ -1,0 +1,16 @@
+{
+  "package_id": "com.younghwan91.orcaglance",
+  "edition": "202601",
+  "name": "Orca Glance",
+  "version": "0.1.0",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Reads agent status from your own orca-glance bridge and sends the answers you pick.",
+      "whitelist": ["https://YOUR-HOST.YOUR-TAILNET.ts.net"]
+    }
+  ],
+  "supported_languages": ["en"]
+}

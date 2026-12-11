@@ -1,0 +1,22 @@
+import { describe, it, expect } from 'vitest'
+import { readFileSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { manifestFor } from '../scripts/manifest.mjs'
+
+const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'))
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+
+describe('manifest', () => {
+  it('app.json and package.json versions match', () => expect(app.version).toBe(pkg.version))
+  it('ships the placeholder origin', () => expect(app.permissions[0].whitelist).toEqual(['https://YOUR-HOST.YOUR-TAILNET.ts.net']))
+  it('manifestFor swaps in the given origin without touching the original', () => {
+    const before = JSON.stringify(app)
+    const m = manifestFor(app, 'https://box.example.ts.net/')
+    expect(m.permissions[0].whitelist).toEqual(['https://box.example.ts.net'])
+    expect(JSON.stringify(app)).toBe(before)
+  })
+  it('manifestFor rejects non-https origins', () => {
+    expect(() => manifestFor(app, 'http://box.example')).toThrow(/https/)
+  })
+})

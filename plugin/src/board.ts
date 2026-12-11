@@ -1,18 +1,29 @@
 import type { AgentState, ItemDetail, Status, StatusItem } from './api'
 import { truncate, wrap } from './text'
 
-export const ICONS: Record<AgentState, string> = { blocked: '!', waiting: '?', working: '>', done: 'v' }
+export const ICONS: Record<AgentState, string> = { blocked: '!', waiting: '?', working: '*', done: 'v' }
 const ROW_MAX = 40
 const WRAP_COLS = 44
-const PROMPT_LINES = 5
+const PROMPT_LINES = 4
+/** Rows under the header line that fit one 288px text container. */
+export const BOARD_ROWS = 8
+const OPTION_ROWS = 4
 
-const marker = (on: boolean) => (on ? '▸ ' : '  ')
+/** Start index of a `size` window over `n` items that keeps `cursor` visible. */
+const windowStart = (cursor: number, n: number, size: number) =>
+  Math.min(Math.max(0, cursor - size + 1), Math.max(0, n - size))
+
+const marker = (on: boolean) => (on ? '> ' : '  ')
 
 export function boardText(status: Status, cursor: number): string {
   const c = status.counts
-  const head = `${ICONS.blocked}${c.blocked} ${ICONS.waiting}${c.waiting} ${ICONS.working}${c.working} ${ICONS.done}${c.done}`
-  if (status.items.length === 0) return `${head}\nNothing running`
-  const rows = status.items.map((it, i) => {
+  const n = status.items.length
+  let head = `${ICONS.blocked}${c.blocked} ${ICONS.waiting}${c.waiting} ${ICONS.working}${c.working} ${ICONS.done}${c.done}`
+  if (n === 0) return `${head}\nNothing running`
+  if (n > BOARD_ROWS) head += `   ${cursor + 1}/${n}`
+  const start = windowStart(cursor, n, BOARD_ROWS)
+  const rows = status.items.slice(start, start + BOARD_ROWS).map((it, j) => {
+    const i = start + j
     const dot = it.state === 'done' && it.unread ? '•' : ''
     return marker(i === cursor) + truncate(`${ICONS[it.state]}${dot} ${it.title} — ${it.summary}`, ROW_MAX)
   })
@@ -29,7 +40,8 @@ export function itemText(item: StatusItem | undefined, detail: ItemDetail | null
   }
   const body = wrap(p.text, WRAP_COLS).slice(0, PROMPT_LINES)
   if (p.readOnly) return [title, ...body, '', 'Answer on phone'].join('\n')
-  const opts = p.options.map((o, i) => marker(i === cursor) + truncate(o.phoneOnly ? `${o.label} (phone)` : o.label, ROW_MAX))
+  const start = windowStart(cursor, p.options.length, OPTION_ROWS)
+  const opts = p.options.slice(start, start + OPTION_ROWS).map((o, j) => [o, start + j] as const).map(([o, i]) => marker(i === cursor) + truncate(o.phoneOnly ? `${o.label} (phone)` : o.label, ROW_MAX))
   return [title, ...body, '', ...opts].join('\n')
 }
 

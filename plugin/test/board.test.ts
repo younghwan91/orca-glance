@@ -20,7 +20,7 @@ describe('boardText', () => {
   it('marks the cursor row and unread done rows', () => {
     const lines = boardText(status, 1).split('\n')
     expect(lines[1].startsWith('  ')).toBe(true)
-    expect(lines[2].startsWith('▸ ')).toBe(true)
+    expect(lines[2].startsWith('> ')).toBe(true)
     expect(lines[4]).toContain('•')
     expect(lines[5]).not.toContain('•')
   })
@@ -28,6 +28,14 @@ describe('boardText', () => {
     const row = boardText(status, 0).split('\n')[2]
     expect([...row.slice(2)].length).toBeLessThanOrEqual(40)
     expect(row.endsWith('…')).toBe(true)
+  })
+  it('shows a window of 8 rows that follows the cursor', () => {
+    const many = { ...status, items: Array.from({ length: 15 }, (_, i) => ({ ...status.items[2], id: `w${i}`, title: `T${i}` })) }
+    const lines = boardText(many, 12).split('\n')
+    expect(lines).toHaveLength(9)
+    expect(lines[0]).toMatch(/13\/15$/)
+    expect(lines.some(l => l.startsWith('> ') && l.includes('T12'))).toBe(true)
+    expect(lines.some(l => l.includes('T0 '))).toBe(false)
   })
   it('says when nothing runs', () => {
     expect(boardText({ counts: { blocked: 0, waiting: 0, working: 0, done: 0 }, items: [] }, 0)).toContain('Nothing running')

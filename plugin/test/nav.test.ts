@@ -93,7 +93,7 @@ describe('texts', () => {
   it('item text lists options with phone-only marked and the cursor', () => {
     const t = itemText(status.items[0], approval, 1)
     expect(t).toContain('npm run deploy')
-    expect(t).toContain('▸ Allow')
+    expect(t).toContain('> Allow')
     expect(t).toContain('Always allow (phone)')
   })
   it('read-only prompt says answer on phone', () => {
