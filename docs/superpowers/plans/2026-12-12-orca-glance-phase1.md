@@ -37,7 +37,7 @@
 - Create: `package.json` (npm workspaces `bridge`, `plugin`; scripts `check` = run both), `.gitignore` (`node_modules`, `dist`, `*.ehpk`, `.env*`), `LICENSE` (MIT, younghwan91), `tsconfig.base.json`, `.github/workflows/ci.yml` (job `check`: node 22, `npm ci`, `npm run check`), `scripts/secret-check.mjs`, `CLAUDE.md` (commands + git flow + rules from Global Constraints)
 - Test: `scripts/secret-check.test.mjs` (run by `npm run check`)
 
-- [ ] Step 1: test — `secret-check` flags a file containing `foo.tail1234.ts.net` and a 64-hex string; passes the placeholder `YOUR-HOST.YOUR-TAILNET.ts.net`.
+- [ ] Step 1: test — `secret-check` flags a file containing `<host>.tail<hex>.ts.net` and a 64-hex string; passes the placeholder `YOUR-HOST.YOUR-TAILNET.ts.net`.
 - [ ] Step 2: implement `scripts/secret-check.mjs`: scan `git ls-files`, regex `/[a-z0-9-]+\.tail[0-9a-f]+\.ts\.net/` and `/\b[0-9a-f]{64}\b/` (exclude `package-lock.json`); exit 1 with file:line.
 - [ ] Step 3: `npm run check` passes; commit `chore: scaffold monorepo with CI and secret check`.
 - [ ] Step 4: `gh repo create younghwan91/orca-glance --public --source . --push`; create `develop` from `main`; add rulesets "main via PR" and "develop via PR" (copy from `younghwan91/coin-glance`, `strict_required_status_checks_policy: true`, required check `check`). Set default branch `develop`. Work continues on `feat/*` branches with PRs into `develop`.
