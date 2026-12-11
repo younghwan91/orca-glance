@@ -20,9 +20,13 @@ describe('toStatus', () => {
     expect(s.items[0]).toMatchObject({ title: 'Deploy alpha', workspace: 'alpha', summary: 'Bash: npm run deploy', unread: true })
     expect(s.items[1]).toMatchObject({ title: 'beta', summary: 'Which strategy should I use?' })
   })
+  it('carries when the current state started', () => {
+    const w = { worktrees: [{ path: '/w', agents: [{ paneKey: 'structured-agent-session-k:x', parentPaneKey: null, state: 'working', lastAssistantMessage: 'm', updatedAt: now, stateStartedAt: now - 240_000 }] }] }
+    expect(toStatus(w, now).items[0].since).toBe(now - 240_000)
+  })
   it('fills an empty summary for agents waiting on the user', () => {
     const q = { worktrees: [{ path: '/w', agents: [{ paneKey: 'structured-agent-session-q:x', parentPaneKey: null, state: 'blocked', lastAssistantMessage: '', toolName: null, updatedAt: now }] }] }
-    expect(toStatus(q, now).items[0].summary).toBe('Waiting for your answer')
+    expect(toStatus(q, now).items[0].summary).toBe('답을 기다려요')
   })
   it('caps at 20 rows, needs-you first', () => {
     const many = { worktrees: [{ path: '/w', unread: false, agents: Array.from({ length: 30 }, (_, i) => ({

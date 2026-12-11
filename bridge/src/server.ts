@@ -2,7 +2,7 @@ import http from 'node:http'
 import { timingSafeEqual, createHash } from 'node:crypto'
 import type { Config } from './config.js'
 import { OrcaError, makeEnvelope } from './orca-rpc.js'
-import { toStatus, pendingPrompt, lastMessage, fenceOf, type Status } from './model.js'
+import { toStatus, pendingPrompt, lastMessage, fenceOf, withPrompt, type Status } from './model.js'
 
 export type Rpc = { call<T = unknown>(method: string, params?: unknown): Promise<T> }
 
@@ -49,6 +49,11 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     const t = Date.now()
     if (cache && t - cache.at < STATUS_CACHE_MS) return cache.status
     const s = toStatus(await rpc.call('worktree.ps', {}), now())
+    // Needs-you rows are few: read their open prompt so the board says what is asked.
+    s.items = await Promise.all(s.items.map(async it => {
+      if (it.state !== 'blocked' && it.state !== 'waiting') return it
+      try { return withPrompt(it, pendingPrompt(await history(it.id))) } catch { return it }
+    }))
     cache = { at: t, status: s }
     return s
   }

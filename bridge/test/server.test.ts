@@ -65,6 +65,18 @@ describe('GET /status', () => {
     expect(body.counts.blocked).toBe(1)
     expect(body.items[0].id).toBe('s-blocked')
   })
+  it('fills needs-you rows with the prompt kind and its text', async () => {
+    const req = await start(stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': (p: any) => (p.sessionId === 's-waiting' ? question : approval) }).rpc)
+    const body = await (await req('/status')).json()
+    expect(body.items[0]).toMatchObject({ id: 's-blocked', prompt: 'approval', summary: 'Run Bash npm run deploy' })
+    expect(body.items[1]).toMatchObject({ id: 's-waiting', prompt: 'question', summary: 'Which strategy?' })
+    expect(body.items[2].prompt).toBeUndefined()
+  })
+  it('keeps the plain summary when a prompt lookup fails', async () => {
+    const req = await start(stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => { throw new OrcaError('timeout', 'x') } }).rpc)
+    const body = await (await req('/status')).json()
+    expect(body.items[0].summary).toBe('Bash: npm run deploy')
+  })
   it('maps an unreachable Orca to 503 orca_unavailable', async () => {
     const req = await start(stubRpc({ 'worktree.ps': () => { throw new OrcaError('unavailable', 'x') } }).rpc)
     const r = await req('/status')

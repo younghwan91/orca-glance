@@ -1,5 +1,5 @@
 export type AgentState = 'blocked' | 'waiting' | 'working' | 'done'
-export type StatusItem = { id: string; state: AgentState; title: string; workspace: string; summary: string; unread: boolean; updatedAt: number }
+export type StatusItem = { id: string; state: AgentState; title: string; workspace: string; summary: string; unread: boolean; updatedAt: number; since: number; prompt?: 'approval' | 'question' }
 export type Status = { counts: Record<AgentState, number>; items: StatusItem[] }
 export type PromptOption = { id: string; label: string; phoneOnly: boolean }
 export type PendingPrompt = {

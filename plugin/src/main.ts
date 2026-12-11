@@ -6,8 +6,9 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import { eventOf } from './events'
 import { BridgeApi, type ItemDetail, type Status } from './api'
-import { boardText, itemText, confirmText, errorText } from './board'
-import { reduce, afterAnswer, firstSelectable, type Screen, type Event } from './nav'
+import { boardText, boardBanner, itemText, fullText, confirmText, errorText } from './board'
+import { fitBytes } from './text'
+import { reduce, afterAnswer, firstSelectable, reselect, type Screen, type Event } from './nav'
 import { renderPhone, parseSettings, SETTINGS_KEY, type Settings } from './phone'
 
 const SCREEN_W = 576
@@ -20,7 +21,10 @@ const NOTICE_MS = 2500
 
 const bridge = await waitForEvenAppBridge()
 
-let settings: Settings = parseSettings(await bridge.getLocalStorage(SETTINGS_KEY).catch(() => null))
+// Set by `npm run pack` so the plugin starts connected; a value saved on the phone wins.
+const built: Settings = { origin: import.meta.env.VITE_BRIDGE_ORIGIN ?? '', token: import.meta.env.VITE_BRIDGE_TOKEN ?? '' }
+const saved = parseSettings(await bridge.getLocalStorage(SETTINGS_KEY).catch(() => null))
+let settings: Settings = saved.origin && saved.token ? saved : built
 
 let api: BridgeApi | null = settings.origin && settings.token ? new BridgeApi(settings.origin, settings.token) : null
 let screen: Screen = { kind: 'board', cursor: 0 }
@@ -28,19 +32,26 @@ let status: Status | null = null
 let statusError: string | null = api ? null : 'not_configured'
 let detail: ItemDetail | null = null
 let lastInput = Date.now()
+let lastOkAt: number | null = null
+const polling = () => Date.now() - lastInput < IDLE_MS
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
+const itemOf = (id: string) => status?.items.find(i => i.id === id)
+
 function text(): string {
+  const now = Date.now()
   switch (screen.kind) {
-    case 'board':
-      if (statusError) return errorText(statusError)
-      return status ? boardText(status, screen.cursor) : 'Loading…'
-    case 'item':
-      return itemText(status?.items.find(i => i.id === (screen as any).id), detail, screen.cursor)
-    case 'confirm': {
-      const opt = detail?.prompt?.options[screen.optionIndex]
-      return confirmText(status?.items.find(i => i.id === (screen as any).id), opt?.label ?? '')
+    case 'board': {
+      if (!status) return statusError ? errorText(statusError) : '불러오는 중…'
+      const banner = boardBanner({ now, lastOkAt, error: statusError, polling: polling() })
+      return boardText(status, screen.cursor, { now, banner })
     }
+    case 'item':
+      return itemText(itemOf(screen.id), detail, screen.cursor, now)
+    case 'full':
+      return fullText(detail, screen.offset)
+    case 'confirm':
+      return confirmText(itemOf(screen.id), detail, screen.optionIndex)
     case 'notice':
       return screen.text
   }
@@ -48,7 +59,7 @@ function text(): string {
 
 let shown = ''
 function draw() {
-  const content = text()
+  const content = fitBytes(text())
   if (content === shown) return
   shown = content
   bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: TEXT_ID, containerName: TEXT_NAME, content })).catch(() => {})
@@ -58,9 +69,10 @@ async function refresh() {
   if (!api) { statusError = 'not_configured'; draw(); return }
   const r = await api.status()
   if (r.ok) {
+    if (screen.kind === 'board') screen = { kind: 'board', cursor: reselect(status, r.data, screen.cursor) }
     status = r.data
     statusError = null
-    if (screen.kind === 'board') screen = { kind: 'board', cursor: Math.min(screen.cursor, Math.max(0, status.items.length - 1)) }
+    lastOkAt = Date.now()
   } else {
     statusError = r.error
   }
@@ -91,8 +103,10 @@ function scheduleNoticeExit() {
 }
 
 async function handle(ev: Event) {
+  const wasStale = screen.kind === 'board' && (!polling() || statusError != null)
   lastInput = Date.now()
-  const r = reduce(screen, ev, { status, detail })
+  if (wasStale) { await refresh(); return } // first gesture on a frozen board just wakes it
+  const r = reduce(screen, ev, { status, detail, now: Date.now() })
   screen = r.screen
   draw()
   const e = r.effect
@@ -102,7 +116,8 @@ async function handle(ev: Event) {
   if ('open' in e) { openItem(e.open); return }
   if ('answer' in e && api) {
     const { id, ...answer } = e.answer
-    screen = afterAnswer(await api.answer(id, answer))
+    const label = detail?.prompt?.options.find(o => o.id === answer.optionId)?.label ?? ''
+    screen = afterAnswer(await api.answer(id, answer), label, itemOf(id)?.title ?? '')
     detail = null
     draw()
     scheduleNoticeExit()
@@ -125,7 +140,9 @@ bridge.onEvenHubEvent((ev: any) => {
 
 // Poll while the board is showing and someone used the glasses recently.
 setInterval(() => {
-  if (screen.kind === 'board' && Date.now() - lastInput < IDLE_MS) refresh()
+  if (screen.kind !== 'board') return
+  if (polling()) refresh()
+  else draw() // keeps the "멈춤 · N분 전 화면" banner current
 }, POLL_MS)
 refresh()
 
@@ -134,6 +151,7 @@ const root = document.getElementById('app')!
 const showPhone = () =>
   renderPhone(root, {
     settings,
+    built: Boolean(built.origin && built.token),
     onSave: async next => {
       settings = next
       await bridge.setLocalStorage(SETTINGS_KEY, JSON.stringify(next)).catch(() => {})
@@ -144,7 +162,7 @@ const showPhone = () =>
       const r = await new BridgeApi(next.origin, next.token).status()
       if (!r.ok) return errorText(r.error)
       const c = r.data.counts
-      return `Connected: ${c.blocked} need approval, ${c.waiting} questions, ${c.working} working, ${c.done} done`
+      return `연결됨 · 응답 필요 ${c.blocked + c.waiting} · 작업 ${c.working} · 완료 ${c.done}`
     },
   })
 showPhone()
