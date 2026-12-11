@@ -58,7 +58,7 @@ Install `plugin/orca-glance.ehpk` in Developer Mode — it connects automaticall
 | Double-tap | exit | back to board | back to prompt | back to prompt |
 | Long press | refresh | reload | — | — |
 
-- **Tags & order**: `승인` (approval) and `질문` (question) rows stay on top with two lines (title and what is asked), followed by `작업` (working, with elapsed time) and `완료` (done, with age and `•` when unread).
+- **Icons**: `▲` approval, `◆` question, `▶` working, `●` newly done, `○` done. The header counts each kind (`응답 필요 2 · ▲1 ◆1 ▶3 ●1 ○2`). `▲`/`◆` rows stay on top with two lines (title and what is asked); `▶` rows show elapsed time, `●`/`○` rows their age. Options are numbered `①②③`; emoji the glasses font cannot draw are dropped from agent text.
 - **Full text & confirm guard**: prompts that do not fit add a `전체 보기` entry for scrolling the full text; confirm shows your chosen answer and ignores taps for 400 ms so a fast double-tap cannot send by accident.
 - **Full screen**: every screen uses the whole 576×288 display — about 58 cells by 10 lines.
 - **Stale banner**: polling pauses after 5 minutes without input (`멈춤 · N분 전 화면`) or shows connection errors (`연결 끊김 · N분 전 화면`); any gesture wakes and refreshes the board first.

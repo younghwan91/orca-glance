@@ -2,9 +2,17 @@
 // agent-written labels stay as they are. Measured in the simulator: a line holds
 // 58 cells (29 Hangul) and the screen shows 10 lines.
 import type { AgentState, ItemDetail, Status, StatusItem } from './api'
-import { truncate, wrap } from './text'
+import { clean, truncate, wrap } from './text'
 
-export const TAGS: Record<AgentState, string> = { blocked: '승인', waiting: '질문', working: '작업', done: '완료' }
+/**
+ * Icons, all from the glyphs the glasses font draws (RENDERABLE in text.ts):
+ * ▲ approval  ◆ question  ▶ working  ● done, unread  ○ done, read.
+ */
+export const ICON = {
+  approval: '▲', question: '◆', working: '▶', fresh: '●', done: '○', calm: '◎',
+  more: '▼', full: '¶', alert: '※', paused: '■', sent: '→',
+} as const
+const NUM = [...'①②③④⑤⑥⑦⑧⑨']
 /** Lines the 288 px screen shows. */
 export const SCREEN_LINES = 10
 /** Cells a line may use before the font wraps it. */
@@ -20,8 +28,8 @@ const OPTION_ROWS = SCREEN_LINES - PROMPT_LINES - 3
 const PAGE = SCREEN_LINES - 1
 /** Lines of the full-view page under its header. */
 const FULL_PAGE = SCREEN_LINES - 1
-const INDENT = ' '.repeat(8)
-export const FULL_VIEW = '전체 보기'
+const INDENT = ' '.repeat(5)
+export const FULL_VIEW = `${ICON.full} 전체 보기`
 
 const MIN = 60_000
 const marker = (on: boolean) => (on ? '> ' : '  ')
@@ -39,21 +47,38 @@ const agoWith = (ms: number, suffix: string, fresh = '방금') => (ms < MIN ? fr
 
 const needsYou = (it: StatusItem) => it.state === 'blocked' || it.state === 'waiting'
 
+function iconOf(it: StatusItem): string {
+  if (it.prompt === 'question') return ICON.question
+  if (it.prompt === 'approval') return ICON.approval
+  if (it.state === 'blocked') return ICON.approval
+  if (it.state === 'waiting') return ICON.question
+  if (it.state === 'working') return ICON.working
+  return it.unread ? ICON.fresh : ICON.done
+}
+
 function rowLines(it: StatusItem, selected: boolean, now: number): string[] {
-  const dot = it.state === 'done' && it.unread ? '•' : ' '
-  const tag = it.prompt === 'question' ? '질문' : it.prompt === 'approval' ? '승인' : TAGS[it.state]
-  const head = `${marker(selected)}${tag}${dot} ${it.title}`
-  if (needsYou(it)) return [fit(head), fit(INDENT + it.summary)]
+  const head = `${marker(selected)}${iconOf(it)} ${clean(it.title)}`
+  if (needsYou(it)) return [fit(head), fit(INDENT + clean(it.summary))]
   const when = it.state === 'working' ? agoWith(now - it.since, '째', '방금 시작') : agoWith(now - it.updatedAt, ' 전')
   return [fit(`${head} · ${when}`)]
 }
 
+/** `응답 필요 2 · ▲1 ◆1 ▶3 ●1 ○2` — only the kinds that are present. */
 function headerLine(status: Status): string {
+  const by = (f: (i: StatusItem) => boolean) => status.items.filter(f).length
   const c = status.counts
+  const fresh = by(i => i.state === 'done' && i.unread)
+  const parts: [string, number][] = [
+    [ICON.approval, by(i => iconOf(i) === ICON.approval)],
+    [ICON.question, by(i => iconOf(i) === ICON.question)],
+    [ICON.working, c.working],
+    [ICON.fresh, fresh],
+    [ICON.done, c.done - fresh],
+  ]
+  const tally = parts.filter(([, n]) => n > 0).map(([g, n]) => `${g}${n}`).join(' ')
   const need = c.blocked + c.waiting
-  if (need === 0) return `확인할 것 없음 · 작업 ${c.working} · 완료 ${c.done}`
-  const fresh = status.items.filter(i => i.state === 'done' && i.unread).length
-  return `• 응답 필요 ${need}   작업 ${c.working}   완료 ${c.done}${fresh ? `(새 ${fresh})` : ''}`
+  const lead = need ? `응답 필요 ${need}` : `${ICON.calm} 확인할 것 없음`
+  return tally ? `${lead} · ${tally}` : lead
 }
 
 export function boardText(status: Status, cursor: number, opts: { now: number; banner?: string | null }): string {
@@ -69,7 +94,7 @@ export function boardText(status: Status, cursor: number, opts: { now: number; b
     while (end < n && used > BOARD_LINES - 1 && end > start) used -= heights[--end] // room for the footer
     if (cursor >= end) continue
     const lines = status.items.slice(start, end).flatMap((it, j) => rowLines(it, start + j === cursor, opts.now))
-    if (end < n) lines.push(`${' '.repeat(24)}▼ ${n - end}개 더`)
+    if (end < n) lines.push(`${' '.repeat(24)}${ICON.more} ${n - end}개 더`)
     return [head, ...lines].join('\n')
   }
   return head
@@ -83,24 +108,24 @@ export function boardBanner(s: { now: number; lastOkAt: number | null; error: st
       : s.error === 'orca_unavailable' ? '호스트의 Orca 확인'
       : s.error === 'unauthorized' ? '폰에서 다시 연결'
       : errorText(s.error)
-    return `연결 끊김 · ${age} 화면 — ${hint}`
+    return `${ICON.alert} 연결 끊김 · ${age} 화면 — ${hint}`
   }
-  if (!s.polling) return `멈춤 · ${age} 화면 — 아무 제스처나 하면 갱신`
+  if (!s.polling) return `${ICON.paused} 멈춤 · ${age} 화면 — 아무 제스처나 하면 갱신`
   return null
 }
 
 function itemHeader(item: StatusItem | undefined, detail: ItemDetail | null, now: number): string {
-  const title = item?.title ?? ''
+  const title = clean(item?.title ?? '')
   const kind = detail?.prompt?.kind
-  if (kind === 'approval' || (!kind && item?.state === 'blocked')) return `승인 요청 · ${title}`
-  if (kind === 'question' || (!kind && item?.state === 'waiting')) return `질문 · ${title}`
+  if (kind === 'approval' || (!kind && item?.state === 'blocked')) return `${ICON.approval} 승인 요청 · ${title}`
+  if (kind === 'question' || (!kind && item?.state === 'waiting')) return `${ICON.question} 질문 · ${title}`
   if (!item) return title
-  if (item.state === 'working') return `작업 · ${title} · ${agoWith(now - item.since, '째', '방금 시작')}`
-  return `완료 · ${title} · ${agoWith(now - item.updatedAt, ' 전')}`
+  if (item.state === 'working') return `${ICON.working} 작업 중 · ${title} · ${agoWith(now - item.since, '째', '방금 시작')}`
+  return `${ICON.done} 완료 · ${title} · ${agoWith(now - item.updatedAt, ' 전')}`
 }
 
-const promptLines = (detail: ItemDetail | null) => (detail?.prompt ? wrap(detail.prompt.text, WRAP_COLS) : [])
-export const messageLines = (detail: ItemDetail | null) => wrap(detail?.message || '(메시지 없음)', WRAP_COLS)
+const promptLines = (detail: ItemDetail | null) => (detail?.prompt ? wrap(clean(detail.prompt.text), WRAP_COLS) : [])
+export const messageLines = (detail: ItemDetail | null) => wrap(clean(detail?.message ?? '') || '(메시지 없음)', WRAP_COLS)
 export const hasFullView = (detail: ItemDetail | null) => promptLines(detail).length > PROMPT_LINES
 export const maxMessageOffset = (detail: ItemDetail | null) => Math.max(0, messageLines(detail).length - PAGE)
 export const maxFullOffset = (detail: ItemDetail | null) => Math.max(0, promptLines(detail).length - FULL_PAGE)
@@ -118,12 +143,12 @@ export function itemText(item: StatusItem | undefined, detail: ItemDetail | null
     const lines = messageLines(detail)
     const more = cursor + PAGE < lines.length
     const page = lines.slice(cursor, cursor + (more ? PAGE - 1 : PAGE))
-    return [head, ...page, ...(more ? [`${' '.repeat(22)}▼ 스와이프로 더`] : [])].join('\n')
+    return [head, ...page, ...(more ? [`${' '.repeat(22)}${ICON.more} 스와이프로 더`] : [])].join('\n')
   }
   const all = promptLines(detail)
   const body = all.length > PROMPT_LINES ? [...all.slice(0, PROMPT_LINES), `(+${all.length - PROMPT_LINES}줄)`] : all
-  if (p.readOnly) return [head, ...body, '', '여러 개 고르는 질문이에요 — Orca 앱에서 답하세요'].join('\n')
-  const entries = p.options.map(o => (o.phoneOnly ? `${o.label} — Orca 앱에서만` : o.label))
+  if (p.readOnly) return [head, ...body, '', `${ICON.alert} 여러 개 고르는 질문이에요 — 폰에서 답하세요`].join('\n')
+  const entries = p.options.map((o, i) => `${NUM[i] ?? `${i + 1}.`} ${clean(o.label)}${o.phoneOnly ? ' — 폰에서만' : ''}`)
   if (hasFullView(detail)) entries.push(FULL_VIEW)
   const start = windowStart(cursor, entries.length, OPTION_ROWS)
   const opts = entries.slice(start, start + OPTION_ROWS).map((label, j) => fit(marker(start + j === cursor) + label))
@@ -137,12 +162,12 @@ export function fullText(detail: ItemDetail | null, offset: number): string {
 }
 
 export function confirmText(item: StatusItem | undefined, detail: ItemDetail | null, optionIndex: number): string {
-  const label = detail?.prompt?.options[optionIndex]?.label ?? ''
+  const label = clean(detail?.prompt?.options[optionIndex]?.label ?? '')
   const ask = wrap(promptLines(detail).join(' '), LINE_CELLS - 2).slice(0, 3).map(l => `  ${l}`)
-  return ['이렇게 보낼까요?', '', fit(`  ${item?.title ?? ''}`), ...ask, fit(`  → ${label}`), '', '탭 = 보내기        더블탭 = 취소'].join('\n')
+  return ['이렇게 보낼까요?', '', fit(`  ${clean(item?.title ?? '')}`), ...ask, fit(`  ${ICON.sent} ${NUM[optionIndex] ?? ''} ${label}`), '', '탭 = 보내기        더블탭 = 취소'].join('\n')
 }
 
-export const sentText = (label: string, title: string) => `보냄 · ${truncate(label, 40)}\n${fit(title)}\n\n아무 제스처 = 보드`
+export const sentText = (label: string, title: string) => `${ICON.sent} 보냄 · ${truncate(clean(label), 40)}\n${fit(clean(title))}\n\n아무 제스처 = 보드`
 
 export function errorText(error: string): string {
   switch (error) {

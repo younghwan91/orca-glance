@@ -20,6 +20,6 @@ Plan: docs/superpowers/plans/2026-12-12-orca-glance-phase1.md
 - Enable Tailscale Serve for the tailnet (admin console), then `tailscale serve --bg 8765`.
 - `sudo loginctl enable-linger young` so the bridge starts at boot.
 - Live approval answer from the glasses once a session that asks for permissions exists.
-- Real G2: check the 58×10 layout and 1000-byte limit hold on real hardware, a double-tap does not also deliver a click first (confirm screen), and that `•`, `—`, `…` render.
+- Real G2: check the 58×10 layout, 1000-byte limit and icon glyphs (▲◆▶●○①) hold on real hardware, a double-tap does not also deliver a click first (confirm screen), and that `•`, `—`, `…` render.
 - Deferred review minors: in-flight guard on polls; `actionablePromptIds` authoritative when present; respondTo timeout wording; 400 on malformed path; CORS default.
 - Release 0.1.0 (`release/0.1.0` → main, tag) after the real-glasses check.
