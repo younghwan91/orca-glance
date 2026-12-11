@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run --passWithNoTests",
     "simulate": "node ../node_modules/@evenrealities/evenhub-simulator/bin/index.js http://localhost:5174",
-    "pack": "node scripts/pack.mjs"
+    "pack": "node scripts/pack.mjs",
+    "check": "tsc --noEmit && vitest run"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16"
