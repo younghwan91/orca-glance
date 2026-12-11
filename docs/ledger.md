@@ -11,5 +11,9 @@ Plan: docs/superpowers/plans/2026-12-12-orca-glance-phase1.md
 
 ## Log
 - 2026-12-12: spec approved, plan written.
+- 2026-12-12: bridge running on simnode as a user systemd service (127.0.0.1:8765). Live check: an Orca chat's AskUserQuestion appeared via the bridge and was answered through it; the agent continued ("Alpha"). Approval path only unit-tested: this Orca auto-approves tools, so no live approval prompt.
 
 ## Open
+- Enable Tailscale Serve for the tailnet (admin console), then `tailscale serve --bg 8765`.
+- `sudo loginctl enable-linger young` so the bridge starts at boot.
+- Live approval answer from the glasses once a session that asks for permissions exists.
