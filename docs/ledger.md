@@ -14,11 +14,12 @@ Plan: docs/superpowers/plans/2026-12-12-orca-glance-phase1.md
 - 2026-12-12: bridge running on simnode as a user systemd service (127.0.0.1:8765). Live check: an Orca chat's AskUserQuestion appeared via the bridge and was answered through it; the agent continued ("Alpha"). Approval path only unit-tested: this Orca auto-approves tools, so no live approval prompt.
 
 - 2026-12-12: plugin merged (#2). Even Hub simulator against the live bridge: a real Orca question opened, answered and confirmed from the glasses UI; the agent continued. Whole-branch review fixes merged (approval options by intent, UTF-8 stream, stale mapping, display-width text, stray-event guard, wider secret scan).
+- 2026-12-12: UX v2 merged (#4): Korean board (conclusion-first header, word tags, question text on the board, elapsed/age times, stale banner, full-text page, 400 ms confirm guard), token baked into the private .ehpk. Simulator measurement: ~58 cells × 10 lines per screen; textContainerUpgrade rejects >~1000 UTF-8 bytes, guarded by fitBytes and a per-screen budget test.
 
 ## Open
 - Enable Tailscale Serve for the tailnet (admin console), then `tailscale serve --bg 8765`.
 - `sudo loginctl enable-linger young` so the bridge starts at boot.
 - Live approval answer from the glasses once a session that asks for permissions exists.
-- Real G2: check a double-tap does not also deliver a click first (confirm screen), and that `•`, `—`, `…` render.
-- Deferred review minors: board cursor by id across polls; in-flight guard on polls; `actionablePromptIds` authoritative when present; respondTo timeout wording; 400 on malformed path; CORS default.
+- Real G2: check the 58×10 layout and 1000-byte limit hold on real hardware, a double-tap does not also deliver a click first (confirm screen), and that `•`, `—`, `…` render.
+- Deferred review minors: in-flight guard on polls; `actionablePromptIds` authoritative when present; respondTo timeout wording; 400 on malformed path; CORS default.
 - Release 0.1.0 (`release/0.1.0` → main, tag) after the real-glasses check.
