@@ -1,0 +1,175 @@
+import { describe, it, expect, afterEach } from 'vitest'
+import type { AddressInfo } from 'node:net'
+import { mkdtempSync, statSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createServer } from '../src/server.js'
+import { loadConfig, type Config } from '../src/config.js'
+import { OrcaError, payloadFingerprint } from '../src/orca-rpc.js'
+import ps from './fixtures/ps.json'
+import approval from './fixtures/history-approval.json'
+import question from './fixtures/history-question.json'
+import multi from './fixtures/history-multi.json'
+
+const TOKEN = 'secret-token'
+const config: Config = { token: TOKEN, port: 0, allowedOrigins: [] }
+type Call = { method: string; params: any }
+
+function stubRpc(handlers: Record<string, (p: any) => unknown>) {
+  const calls: Call[] = []
+  return {
+    calls,
+    rpc: {
+      async call(method: string, params?: any) {
+        calls.push({ method, params })
+        const h = handlers[method]
+        if (!h) throw new OrcaError('rpc', 'no handler')
+        return h(params)
+      },
+    },
+  }
+}
+
+const open: Array<{ close: () => void }> = []
+afterEach(() => { open.splice(0).forEach(s => s.close()) })
+
+async function start(rpc: any, cfg = config) {
+  const srv = createServer({ rpc, config: cfg, now: () => 1000 })
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
+  open.push(srv)
+  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
+  return (path: string, init: RequestInit & { token?: string | null } = {}) => {
+    const headers: Record<string, string> = { ...(init.headers as any) }
+    if (init.token !== null) headers.authorization = `Bearer ${init.token ?? TOKEN}`
+    return fetch(base + path, { ...init, headers })
+  }
+}
+
+describe('auth', () => {
+  it('rejects a missing token', async () => {
+    const req = await start(stubRpc({ 'worktree.ps': () => ps }).rpc)
+    const r = await req('/status', { token: null })
+    expect(r.status).toBe(401)
+    expect(await r.json()).toEqual({ error: 'unauthorized' })
+  })
+  it('rejects a wrong token', async () => {
+    const req = await start(stubRpc({ 'worktree.ps': () => ps }).rpc)
+    expect((await req('/status', { token: 'nope' })).status).toBe(401)
+  })
+})
+
+describe('GET /status', () => {
+  it('returns counts and items', async () => {
+    const req = await start(stubRpc({ 'worktree.ps': () => ps }).rpc)
+    const body = await (await req('/status')).json()
+    expect(body.counts.blocked).toBe(1)
+    expect(body.items[0].id).toBe('s-blocked')
+  })
+  it('maps an unreachable Orca to 503 orca_unavailable', async () => {
+    const req = await start(stubRpc({ 'worktree.ps': () => { throw new OrcaError('unavailable', 'x') } }).rpc)
+    const r = await req('/status')
+    expect(r.status).toBe(503)
+    expect(await r.json()).toEqual({ error: 'orca_unavailable' })
+  })
+})
+
+describe('GET /items/:id', () => {
+  it('returns the pending prompt', async () => {
+    const s = stubRpc({ 'agentSession.history': () => approval })
+    const req = await start(s.rpc)
+    const body = await (await req('/items/s-blocked')).json()
+    expect(body.prompt).toMatchObject({ kind: 'approval', itemId: 'ap1', revision: 4 })
+    expect(body.message).toBe('I will deploy now.')
+    expect(s.calls[0]).toEqual({ method: 'agentSession.history', params: { sessionId: 's-blocked', direction: 'tail', limit: 50 } })
+  })
+})
+
+describe('POST /items/:id/answer', () => {
+  const post = (req: any, id: string, body: unknown) =>
+    req(`/items/${id}/answer`, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+
+  it('answers an approval with a valid envelope', async () => {
+    const s = stubRpc({ 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => ({ ok: true }) })
+    const req = await start(s.rpc)
+    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow_once' })
+    expect(r.status).toBe(200)
+    const call = s.calls.find(c => c.method === 'agentSession.respondToApproval')!
+    const { envelope, ...fields } = call.params
+    expect(fields).toEqual({ itemId: 'ap1', expectedRevision: 4, optionId: 'allow_once' })
+    expect(envelope.sessionId).toBe('s-blocked')
+    expect(envelope.expectedRuntimeFence).toBe(13)
+    expect(envelope.payloadFingerprint).toBe(payloadFingerprint('agentSession.respondTo:approval', 's-blocked', fields))
+  })
+
+  it('answers a single question with optionId', async () => {
+    const s = stubRpc({ 'agentSession.history': () => question, 'agentSession.respondToQuestion': () => ({ ok: true }) })
+    const req = await start(s.rpc)
+    expect((await post(req, 's-waiting', { itemId: 'q1', revision: 2, optionId: 'b' })).status).toBe(200)
+    const { envelope, ...fields } = s.calls.find(c => c.method === 'agentSession.respondToQuestion')!.params
+    expect(fields).toEqual({ itemId: 'q1', expectedRevision: 2, optionId: 'b' })
+    expect(envelope.payloadFingerprint).toBe(payloadFingerprint('agentSession.respondTo:question', 's-waiting', fields))
+  })
+
+  it('answers a one-entry questions list with answers', async () => {
+    const one = { page: { fence: 3, items: [{ itemId: 'q3', revision: 1, body: { kind: 'question', question: '', options: [],
+      questions: [{ id: 'qa', question: 'Pick', multiSelect: false, options: [{ id: 'o1', label: 'One' }] }], resolution: { state: 'pending' } } }] } }
+    const s = stubRpc({ 'agentSession.history': () => one, 'agentSession.respondToQuestion': () => ({}) })
+    const req = await start(s.rpc)
+    expect((await post(req, 's', { itemId: 'q3', revision: 1, optionId: 'o1' })).status).toBe(200)
+    const { envelope, ...fields } = s.calls.find(c => c.method === 'agentSession.respondToQuestion')!.params
+    expect(fields).toEqual({ itemId: 'q3', expectedRevision: 1, answers: [{ questionId: 'qa', optionIds: ['o1'] }] })
+  })
+
+  it('answer with old revision → 409 stale', async () => {
+    const s = stubRpc({ 'agentSession.history': () => approval })
+    const req = await start(s.rpc)
+    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 3, optionId: 'allow_once' })
+    expect(r.status).toBe(409)
+    expect(await r.json()).toEqual({ error: 'stale' })
+    expect(s.calls.some(c => c.method.startsWith('agentSession.respondTo'))).toBe(false)
+  })
+
+  it('refuses permanent options with 403', async () => {
+    const s = stubRpc({ 'agentSession.history': () => approval })
+    const req = await start(s.rpc)
+    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow_always' })
+    expect(r.status).toBe(403)
+    expect(await r.json()).toEqual({ error: 'permanent_option' })
+  })
+
+  it('refuses read-only prompts with 403', async () => {
+    const req = await start(stubRpc({ 'agentSession.history': () => multi }).rpc)
+    expect((await post(req, 's', { itemId: 'q2', revision: 1, optionId: '1' })).status).toBe(403)
+  })
+
+  it('refuses an option the prompt does not offer', async () => {
+    const req = await start(stubRpc({ 'agentSession.history': () => question }).rpc)
+    expect((await post(req, 's', { itemId: 'q1', revision: 2, optionId: 'zzz' })).status).toBe(400)
+  })
+})
+
+describe('CORS', () => {
+  it('answers preflight without a token', async () => {
+    const req = await start(stubRpc({}).rpc)
+    const r = await req('/status', { method: 'OPTIONS', token: null, headers: { origin: 'https://x.example' } })
+    expect(r.status).toBe(204)
+    expect(r.headers.get('access-control-allow-origin')).toBe('https://x.example')
+  })
+  it('limits origins when allowedOrigins is set', async () => {
+    const req = await start(stubRpc({ 'worktree.ps': () => ps }).rpc, { ...config, allowedOrigins: ['https://ok.example'] })
+    const r = await req('/status', { headers: { origin: 'https://bad.example' } })
+    expect(r.headers.get('access-control-allow-origin')).toBeNull()
+  })
+})
+
+describe('loadConfig', () => {
+  it('creates a 0600 config with a random 64-hex token on first run', () => {
+    const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'sub', 'config.json')
+    const c = loadConfig(p)
+    expect(c.token).toMatch(/^[0-9a-f]{64}$/)
+    expect(c.port).toBe(8765)
+    expect(statSync(p).mode & 0o777).toBe(0o600)
+    expect(loadConfig(p).token).toBe(c.token)
+    expect(JSON.parse(readFileSync(p, 'utf8')).token).toBe(c.token)
+  })
+})

@@ -1,0 +1,120 @@
+import http from 'node:http'
+import { timingSafeEqual, createHash } from 'node:crypto'
+import type { Config } from './config.js'
+import { OrcaError, makeEnvelope } from './orca-rpc.js'
+import { toStatus, pendingPrompt, lastMessage, fenceOf, type Status } from './model.js'
+
+export type Rpc = { call<T = unknown>(method: string, params?: unknown): Promise<T> }
+
+class HttpError extends Error {
+  constructor(public status: number, public code: string) { super(code) }
+}
+
+const STATUS_CACHE_MS = 1000
+const MAX_BODY = 16 * 1024
+
+// Compare digests so token length never leaks and timingSafeEqual always gets equal lengths.
+const digest = (s: string) => createHash('sha256').update(s).digest()
+const tokenOk = (header: string | undefined, token: string) => {
+  const m = /^Bearer (.+)$/.exec(header ?? '')
+  return !!m && timingSafeEqual(digest(m[1]), digest(token))
+}
+
+function readJson(req: http.IncomingMessage): Promise<any> {
+  return new Promise((resolve, reject) => {
+    let size = 0
+    const chunks: Buffer[] = []
+    req.on('data', c => {
+      size += c.length
+      if (size > MAX_BODY) { reject(new HttpError(413, 'too_large')); req.destroy(); return }
+      chunks.push(c)
+    })
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')) } catch { reject(new HttpError(400, 'bad_json')) }
+    })
+    req.on('error', reject)
+  })
+}
+
+export function createServer(deps: { rpc: Rpc; config: Config; now?: () => number }): http.Server {
+  const { rpc, config } = deps
+  const now = deps.now ?? Date.now
+  let cache: { at: number; status: Status } | null = null
+
+  const history = (sessionId: string) => rpc.call('agentSession.history', { sessionId, direction: 'tail', limit: 50 })
+
+  async function status(): Promise<Status> {
+    const t = Date.now()
+    if (cache && t - cache.at < STATUS_CACHE_MS) return cache.status
+    const s = toStatus(await rpc.call('worktree.ps', {}), now())
+    cache = { at: t, status: s }
+    return s
+  }
+
+  async function item(id: string) {
+    const h = await history(id)
+    return { prompt: pendingPrompt(h), message: lastMessage(h) }
+  }
+
+  async function answer(id: string, body: any) {
+    const { itemId, revision, optionId } = body ?? {}
+    if (typeof itemId !== 'string' || typeof optionId !== 'string' || !Number.isFinite(revision)) throw new HttpError(400, 'bad_request')
+    const h = await history(id)
+    const p = pendingPrompt(h)
+    if (!p || p.itemId !== itemId || p.revision !== revision) throw new HttpError(409, 'stale')
+    if (p.readOnly || optionId.endsWith('_always')) throw new HttpError(403, 'permanent_option')
+    const opt = p.options.find(o => o.id === optionId)
+    if (!opt) throw new HttpError(400, 'unknown_option')
+    if (opt.phoneOnly) throw new HttpError(403, 'permanent_option')
+
+    const fields: Record<string, unknown> =
+      p.kind === 'question' && p.questionId
+        ? { itemId, expectedRevision: revision, answers: [{ questionId: p.questionId, optionIds: [optionId] }] }
+        : { itemId, expectedRevision: revision, optionId }
+    const [method, fpMethod] = p.kind === 'approval'
+      ? ['agentSession.respondToApproval', 'agentSession.respondTo:approval']
+      : ['agentSession.respondToQuestion', 'agentSession.respondTo:question']
+    await rpc.call(method, { envelope: makeEnvelope(fpMethod, id, fenceOf(h), fields), ...fields })
+    cache = null
+    return { ok: true }
+  }
+
+  function cors(req: http.IncomingMessage, res: http.ServerResponse) {
+    const origin = req.headers.origin
+    if (!origin) return
+    if (config.allowedOrigins.length && !config.allowedOrigins.includes(origin)) return
+    res.setHeader('access-control-allow-origin', origin)
+    res.setHeader('vary', 'origin')
+    res.setHeader('access-control-allow-headers', 'authorization, content-type')
+    res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS')
+    res.setHeader('access-control-max-age', '600')
+  }
+
+  const send = (res: http.ServerResponse, code: number, body: unknown) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(JSON.stringify(body))
+  }
+
+  return http.createServer(async (req, res) => {
+    cors(req, res)
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
+    try {
+      if (!tokenOk(req.headers.authorization, config.token)) throw new HttpError(401, 'unauthorized')
+      const url = new URL(req.url ?? '/', 'http://x')
+      const m = /^\/items\/([^/]+)(\/answer)?$/.exec(url.pathname)
+      if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, await status())
+      if (m && req.method === 'GET' && !m[2]) return send(res, 200, await item(decodeURIComponent(m[1])))
+      if (m && req.method === 'POST' && m[2]) return send(res, 200, await answer(decodeURIComponent(m[1]), await readJson(req)))
+      throw new HttpError(404, 'not_found')
+    } catch (e) {
+      if (e instanceof HttpError) return send(res, e.status, { error: e.code })
+      if (e instanceof OrcaError) {
+        if (e.code === 'unavailable' || e.code === 'timeout') return send(res, 503, { error: 'orca_unavailable' })
+        console.error(`orca rpc error: ${e.orcaCode ?? ''} ${e.message}`)
+        return send(res, 502, { error: 'orca_error' })
+      }
+      console.error('bridge error:', (e as Error)?.message)
+      return send(res, 500, { error: 'internal' })
+    }
+  })
+}
