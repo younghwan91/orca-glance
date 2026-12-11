@@ -17,3 +17,14 @@ test('flags 64-hex tokens', () => {
 test('allows the placeholder origin', () => {
   assert.deepEqual(findSecrets('c.txt', 'https://YOUR-HOST.YOUR-TAILNET.ts.net'), [])
 })
+
+test('flags word-style tailnet names', () => {
+  assert.equal(findSecrets('d.txt', 'https://box.' + 'cat-fish.ts.net').length, 1)
+})
+
+test('flags tailnet and private IPs but not loopback', () => {
+  assert.equal(findSecrets('e.txt', 'http://100.' + '88.34.6:5174').length, 1)
+  assert.equal(findSecrets('f.txt', 'http://192.' + '168.45.5').length, 1)
+  assert.equal(findSecrets('g.txt', 'http://10.' + '1.2.3').length, 1)
+  assert.deepEqual(findSecrets('h.txt', 'http://127.0.0.1:8765'), [])
+})

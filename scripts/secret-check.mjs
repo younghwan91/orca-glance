@@ -3,13 +3,20 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const PATTERNS = [/[a-z0-9-]+\.tail[0-9a-f]+\.ts\.net/, /\b[0-9a-f]{64}\b/]
+const PLACEHOLDER = /YOUR-HOST\.YOUR-TAILNET\.ts\.net/gi
+const PATTERNS = [
+  /[a-z0-9-]+\.[a-z0-9-]+\.ts\.net/i, // tailnet hostnames
+  /\b[0-9a-f]{64}\b/, // bearer-token-like hex
+  /\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/, // tailnet IPs (100.64/10)
+  /\b(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/, // RFC1918
+]
 const SKIP = new Set(['package-lock.json'])
 
 export function findSecrets(file, text) {
   const hits = []
   text.split('\n').forEach((line, i) => {
-    if (PATTERNS.some(p => p.test(line))) hits.push(`${file}:${i + 1}`)
+    const l = line.replace(PLACEHOLDER, '')
+    if (PATTERNS.some(p => p.test(l))) hits.push(`${file}:${i + 1}`)
   })
   return hits
 }

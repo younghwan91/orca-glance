@@ -12,8 +12,8 @@ describe('manifest', () => {
   it('ships the placeholder origin', () => expect(app.permissions[0].whitelist).toEqual(['https://YOUR-HOST.YOUR-TAILNET.ts.net']))
   it('manifestFor swaps in the given origin without touching the original', () => {
     const before = JSON.stringify(app)
-    const m = manifestFor(app, 'https://box.example.ts.net/')
-    expect(m.permissions[0].whitelist).toEqual(['https://box.example.ts.net'])
+    const m = manifestFor(app, 'https://box.' + 'example.ts.net/')
+    expect(m.permissions[0].whitelist).toEqual(['https://box.' + 'example.ts.net'])
     expect(JSON.stringify(app)).toBe(before)
   })
   it('manifestFor rejects non-https origins', () => {

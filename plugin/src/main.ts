@@ -3,8 +3,8 @@ import {
   TextContainerProperty,
   CreateStartUpPageContainer,
   TextContainerUpgrade,
-  OsEventTypeList,
 } from '@evenrealities/even_hub_sdk'
+import { eventOf } from './events'
 import { BridgeApi, type ItemDetail, type Status } from './api'
 import { boardText, itemText, confirmText, errorText } from './board'
 import { reduce, afterAnswer, firstSelectable, type Screen, type Event } from './nav'
@@ -21,10 +21,7 @@ const NOTICE_MS = 2500
 const bridge = await waitForEvenAppBridge()
 
 let settings: Settings = parseSettings(await bridge.getLocalStorage(SETTINGS_KEY).catch(() => null))
-// Dev server only (stripped from builds): lets the simulator reach a local bridge without typing.
-if (import.meta.env.DEV && !settings.origin && import.meta.env.VITE_BRIDGE_ORIGIN) {
-  settings = { origin: import.meta.env.VITE_BRIDGE_ORIGIN, token: import.meta.env.VITE_BRIDGE_TOKEN ?? '' }
-}
+
 let api: BridgeApi | null = settings.origin && settings.token ? new BridgeApi(settings.origin, settings.token) : null
 let screen: Screen = { kind: 'board', cursor: 0 }
 let status: Status | null = null
@@ -120,17 +117,10 @@ const page = new TextContainerProperty({
 })
 await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [page] }))
 
-const typeOf = (e: any): OsEventTypeList | null => (e ? (e.eventType ?? OsEventTypeList.CLICK_EVENT) : null)
 bridge.onEvenHubEvent((ev: any) => {
-  const s = typeOf(ev.sysEvent)
-  const t = typeOf(ev.textEvent)
-  const is = (x: OsEventTypeList) => s === x || t === x
-  if (is(OsEventTypeList.FOREGROUND_ENTER_EVENT)) { lastInput = Date.now(); refresh(); return }
-  if (is(OsEventTypeList.DOUBLE_CLICK_EVENT)) return void handle('double')
-  if (is(OsEventTypeList.LONG_PRESS_EVENT)) return void handle('long')
-  if (is(OsEventTypeList.SCROLL_TOP_EVENT)) return void handle('up')
-  if (is(OsEventTypeList.SCROLL_BOTTOM_EVENT)) return void handle('down')
-  if (is(OsEventTypeList.CLICK_EVENT)) return void handle('click')
+  const e = eventOf(ev)
+  if (e === 'foreground') { lastInput = Date.now(); refresh(); return }
+  if (e) void handle(e)
 })
 
 // Poll while the board is showing and someone used the glasses recently.

@@ -50,6 +50,7 @@ export class OrcaRpc {
     const id = randomBytes(8).toString('hex')
     return new Promise<T>((resolve, reject) => {
       const sock = connect(rt.socketPath)
+      sock.setEncoding('utf8') // decode across chunk boundaries, not per chunk
       let buf = ''
       let settled = false
       const finish = (fn: () => void) => {

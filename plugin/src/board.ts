@@ -2,8 +2,11 @@ import type { AgentState, ItemDetail, Status, StatusItem } from './api'
 import { truncate, wrap } from './text'
 
 export const ICONS: Record<AgentState, string> = { blocked: '!', waiting: '?', working: '*', done: 'v' }
-const ROW_MAX = 40
-const WRAP_COLS = 44
+/** Cells per row after the 2-cell cursor marker (a line holds about 64 Latin cells). */
+export const ROW_CELLS = 56
+const ROW_MAX = ROW_CELLS
+const WRAP_COLS = 58
+const MORE = '… (more on phone)'
 const PROMPT_LINES = 4
 /** Rows under the header line that fit one 288px text container. */
 export const BOARD_ROWS = 8
@@ -35,10 +38,12 @@ export function itemText(item: StatusItem | undefined, detail: ItemDetail | null
   if (!detail) return `${title}\nLoading…`
   const p = detail.prompt
   if (!p) {
-    const msg = wrap(detail.message || '(no message)', WRAP_COLS).slice(0, 8)
+    const lines = wrap(detail.message || '(no message)', WRAP_COLS)
+    const msg = lines.length > 8 ? [...lines.slice(0, 7), MORE] : lines
     return [title, ...msg].join('\n')
   }
-  const body = wrap(p.text, WRAP_COLS).slice(0, PROMPT_LINES)
+  const all = wrap(p.text, WRAP_COLS)
+  const body = all.length > PROMPT_LINES ? [...all.slice(0, PROMPT_LINES - 1), MORE] : all
   if (p.readOnly) return [title, ...body, '', 'Answer on phone'].join('\n')
   const start = windowStart(cursor, p.options.length, OPTION_ROWS)
   const opts = p.options.slice(start, start + OPTION_ROWS).map((o, j) => [o, start + j] as const).map(([o, i]) => marker(i === cursor) + truncate(o.phoneOnly ? `${o.label} (phone)` : o.label, ROW_MAX))

@@ -44,11 +44,17 @@ describe('pendingPrompt', () => {
     expect(pendingPrompt(approval)).toEqual({
       kind: 'approval', itemId: 'ap1', revision: 4, text: 'Run Bash\nnpm run deploy', readOnly: false,
       options: [
-        { id: 'allow_once', label: 'Allow', phoneOnly: false },
-        { id: 'allow_always', label: 'Always allow', phoneOnly: true },
-        { id: 'reject_once', label: 'Deny', phoneOnly: false },
+        { id: 'allow', label: 'Allow', phoneOnly: false },
+        { id: 'allowForSession', label: 'Allow for this session', phoneOnly: true },
+        { id: 'deny', label: 'Deny', phoneOnly: false },
       ],
     })
+  })
+  it('treats approval options without a one-time intent as phone-only', () => {
+    const h = { page: { items: [{ itemId: 'a', revision: 1, body: { kind: 'approval', title: 't', options: [
+      { id: 'always', label: 'Always' }, { id: 'ok', label: 'OK', intent: 'allow_once' }, { id: 'never', label: 'Never', intent: 'reject_always' },
+    ], resolution: { state: 'pending' } } }] } }
+    expect(pendingPrompt(h)!.options.map(o => o.phoneOnly)).toEqual([true, false, true])
   })
   it('parses a single question', () => {
     expect(pendingPrompt(question)).toMatchObject({ kind: 'question', itemId: 'q1', revision: 2, text: 'Which strategy?', readOnly: false, options: [{ id: 'a', label: 'Strategy A', phoneOnly: false }, { id: 'b', label: 'Strategy B', phoneOnly: false }] })

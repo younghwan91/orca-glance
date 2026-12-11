@@ -1,6 +1,10 @@
 { "ok": true, "page": { "fence": 13, "actionablePromptIds": ["ap1"], "items": [
   { "itemId": "m1", "revision": 1, "body": { "kind": "message", "role": "assistant", "blocks": [{ "type": "text", "text": "I will deploy now." }] } },
   { "itemId": "ap1", "revision": 4, "body": { "kind": "approval", "title": "Run Bash", "toolName": "Bash", "detail": "npm run deploy",
-    "options": [{ "id": "allow_once", "label": "Allow" }, { "id": "allow_always", "label": "Always allow" }, { "id": "reject_once", "label": "Deny" }],
+    "options": [
+      { "id": "allow", "label": "Allow", "intent": "allow_once" },
+      { "id": "allowForSession", "label": "Allow for this session", "intent": "allow_always" },
+      { "id": "deny", "label": "Deny", "intent": "reject_once" }
+    ],
     "resolution": { "state": "pending" } } }
 ] } }

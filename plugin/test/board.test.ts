@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { boardText, ICONS } from '../src/board'
+import { boardText, itemText, ICONS, ROW_CELLS } from '../src/board'
+import { width } from '../src/text'
 import type { Status } from '../src/api'
 
 const status: Status = {
@@ -24,9 +25,10 @@ describe('boardText', () => {
     expect(lines[4]).toContain('•')
     expect(lines[5]).not.toContain('•')
   })
-  it('truncates each row to 40 code points after the marker', () => {
-    const row = boardText(status, 0).split('\n')[2]
-    expect([...row.slice(2)].length).toBeLessThanOrEqual(40)
+  it('fits each row within the screen width, Korean included', () => {
+    const ko = { ...status, items: [{ ...status.items[1], title: '전수 정적 코드 감사 및 문서화', summary: 'Drive 정리가 끝났습니다. 사용량은 처음보다 크게 줄었습니다' }] }
+    const row = boardText(ko, 0).split('\n')[1]
+    expect(width(row)).toBeLessThanOrEqual(ROW_CELLS + 2)
     expect(row.endsWith('…')).toBe(true)
   })
   it('shows a window of 8 rows that follows the cursor', () => {
@@ -39,5 +41,14 @@ describe('boardText', () => {
   })
   it('says when nothing runs', () => {
     expect(boardText({ counts: { blocked: 0, waiting: 0, working: 0, done: 0 }, items: [] }, 0)).toContain('Nothing running')
+  })
+})
+
+describe('itemText', () => {
+  it('says when approval text is cut', () => {
+    const long = Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n')
+    const t = itemText(status.items[0], { message: '', prompt: { kind: 'approval', itemId: 'a', revision: 1, text: long, readOnly: false, options: [{ id: 'allow', label: 'Allow', phoneOnly: false }] } }, 0)
+    expect(t).toContain('… (more on phone)')
+    expect(t).not.toContain('line 11')
   })
 })

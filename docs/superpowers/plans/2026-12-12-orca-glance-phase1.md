@@ -109,7 +109,7 @@
 
 **Files:** Create `plugin/index.html`, `plugin/src/main.ts`, `plugin/src/phone.ts`, `plugin/app.json` (`package_id` `com.younghwan91.orcaglance`, name "Orca Glance", whitelist `["https://YOUR-HOST.YOUR-TAILNET.ts.net"]`), `plugin/scripts/pack.mjs`, `plugin/vite.config.ts`; Test `plugin/test/manifest.test.ts`
 
-- [ ] Step 1: test — `app.json` and `package.json` versions match; `pack.mjs --origin https://a.b.ts.net` writes a temp manifest with that whitelist and leaves the committed `app.json` unchanged.
+- [ ] Step 1: test — `app.json` and `package.json` versions match; `pack.mjs --origin https://<host>.<tailnet>.ts.net` writes a temp manifest with that whitelist and leaves the committed `app.json` unchanged.
 - [ ] Step 2: `main.ts`: one full-screen text container (`isEventCapture: 1`), `textContainerUpgrade` for redraws, event mapping as in coin-glance (`SCROLL_TOP/BOTTOM`, `CLICK`, `DOUBLE_CLICK`, `LONG_PRESS`, `FOREGROUND_ENTER` → refresh); poll `/status` every 3 s while foreground and input within the last 5 min; settings from `bridge.getLocalStorage('orca-glance.settings')` (`{origin, token}`).
 - [ ] Step 3: `phone.ts`: origin + token fields, Save, "Test connection" (calls `/status`, shows counts or error), gesture hint. Token input `type=password`.
 - [ ] Step 4: run in simulator against the live bridge (`npm run dev` + simulator automation `POST /api/input`), screenshot board and a prompt page to `docs/glasses-*.png` (greyscale, no real conversation content — use the throwaway chat from Task 5). Commit `feat(plugin): glasses and phone pages with packaging`.
