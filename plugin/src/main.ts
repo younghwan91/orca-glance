@@ -65,7 +65,14 @@ function draw() {
   bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: TEXT_ID, containerName: TEXT_NAME, content })).catch(() => {})
 }
 
-async function refresh() {
+// One status request at a time: a slow bridge must not pile up polls or let an older reply land last.
+let refreshing: Promise<void> | null = null
+function refresh(): Promise<void> {
+  refreshing ??= loadStatus().finally(() => { refreshing = null })
+  return refreshing
+}
+
+async function loadStatus() {
   if (!api) { statusError = 'not_configured'; draw(); return }
   const r = await api.status()
   if (r.ok) {

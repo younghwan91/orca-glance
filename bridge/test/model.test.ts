@@ -79,6 +79,18 @@ describe('pendingPrompt', () => {
     resolved.page.items[0].body.resolution.state = 'answered'
     expect(pendingPrompt(resolved)).toBeNull()
   })
+  it('trusts actionablePromptIds over a stale pending state when Orca sends the list', () => {
+    const h = structuredClone(question)
+    h.page.actionablePromptIds = []
+    h.page.items[0].body.resolution.state = 'pending'
+    expect(pendingPrompt(h)).toBeNull()
+  })
+  it('falls back to the item state when Orca sends no actionable list', () => {
+    const h: any = structuredClone(question)
+    delete h.page.actionablePromptIds
+    h.page.items[0].body.resolution.state = 'pending'
+    expect(pendingPrompt(h)).toMatchObject({ itemId: 'q1' })
+  })
   it('ignores unknown item kinds', () => {
     expect(pendingPrompt({ page: { items: [{ itemId: 'z', revision: 1, body: { kind: 'mystery' } }] } })).toBeNull()
   })

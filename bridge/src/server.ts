@@ -38,6 +38,10 @@ function readJson(req: http.IncomingMessage): Promise<any> {
   })
 }
 
+function sessionParam(raw: string): string {
+  try { return decodeURIComponent(raw) } catch { throw new HttpError(400, 'bad_path') }
+}
+
 export function createServer(deps: { rpc: Rpc; config: Config; now?: () => number }): http.Server {
   const { rpc, config } = deps
   const now = deps.now ?? Date.now
@@ -85,16 +89,25 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
       await rpc.call(method, { envelope: makeEnvelope(fpMethod, id, fenceOf(h), fields), ...fields })
     } catch (e) {
       if (e instanceof OrcaError && e.orcaCode && STALE_CODES.has(e.orcaCode)) throw new HttpError(409, 'stale')
+      // The request reached Orca but no reply came: it may have been applied, so never say "not sent".
+      if (e instanceof OrcaError && e.code === 'timeout') { cache = null; throw new HttpError(504, 'answer_unknown') }
       throw e
     }
     cache = null
     return { ok: true }
   }
 
+  // The bearer token is the access control; allowedOrigins narrows browsers further. Unset, any origin
+  // may call (with the token), and each new origin is logged once so it can be copied into the config.
+  const seenOrigins = new Set<string>()
   function cors(req: http.IncomingMessage, res: http.ServerResponse) {
     const origin = req.headers.origin
     if (!origin) return
     if (config.allowedOrigins.length && !config.allowedOrigins.includes(origin)) return
+    if (!config.allowedOrigins.length && !seenOrigins.has(origin) && seenOrigins.size < 20) {
+      seenOrigins.add(origin)
+      console.log(`cors: request from origin ${origin} (set allowedOrigins in the config to lock it)`)
+    }
     res.setHeader('access-control-allow-origin', origin)
     res.setHeader('vary', 'origin')
     res.setHeader('access-control-allow-headers', 'authorization, content-type')
@@ -115,8 +128,8 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
       const url = new URL(req.url ?? '/', 'http://x')
       const m = /^\/items\/([^/]+)(\/answer)?$/.exec(url.pathname)
       if (req.method === 'GET' && url.pathname === '/status') return send(res, 200, await status())
-      if (m && req.method === 'GET' && !m[2]) return send(res, 200, await item(decodeURIComponent(m[1])))
-      if (m && req.method === 'POST' && m[2]) return send(res, 200, await answer(decodeURIComponent(m[1]), await readJson(req)))
+      if (m && req.method === 'GET' && !m[2]) return send(res, 200, await item(sessionParam(m[1])))
+      if (m && req.method === 'POST' && m[2]) return send(res, 200, await answer(sessionParam(m[1]), await readJson(req)))
       throw new HttpError(404, 'not_found')
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.code })

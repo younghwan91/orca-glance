@@ -177,6 +177,8 @@ export function errorText(error: string): string {
     case 'not_configured': return '폰의 Even 앱 → Orca Glance에서 연결하세요'
     case 'stale': return '이미 다른 곳에서 답했어요'
     case 'permanent_option': return '이건 Orca 앱에서 답하세요'
+    case 'answer_unknown': return '전달됐는지 몰라요 — 보드에서 확인'
+    case 'bad_path': return '잘못된 요청이에요'
     default: return `오류: ${error}`
   }
 }
