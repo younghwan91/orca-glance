@@ -159,6 +159,21 @@ describe('POST /items/:id/answer', () => {
     }
   })
 
+  it('a respondTo timeout is 504 answer_unknown, not "Orca is down"', async () => {
+    const s = stubRpc({ 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => { throw new OrcaError('timeout', 'x') } })
+    const req = await start(s.rpc)
+    const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })
+    expect(r.status).toBe(504)
+    expect(await r.json()).toEqual({ error: 'answer_unknown' })
+  })
+
+  it('a malformed session id in the path is 400, not 500', async () => {
+    const req = await start(stubRpc({}).rpc)
+    const r = await req('/items/%E0%A4%A')
+    expect(r.status).toBe(400)
+    expect(await r.json()).toEqual({ error: 'bad_path' })
+  })
+
   it('refuses read-only prompts with 403', async () => {
     const req = await start(stubRpc({ 'agentSession.history': () => multi }).rpc)
     expect((await post(req, 's', { itemId: 'q2', revision: 1, optionId: '1' })).status).toBe(403)

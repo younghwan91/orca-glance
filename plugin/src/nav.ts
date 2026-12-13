@@ -105,5 +105,6 @@ export function reduce(screen: Screen, ev: Event, ctx: Ctx): { screen: Screen; e
 
 export function afterAnswer(r: Result<unknown>, label: string, title: string): Screen {
   if (r.ok) return { kind: 'notice', text: sentText(label, title) }
+  if (r.error === 'answer_unknown') return { kind: 'notice', text: errorText(r.error) }
   return { kind: 'notice', text: `안 보냄 · ${errorText(r.error)}` }
 }

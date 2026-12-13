@@ -108,6 +108,9 @@ describe('afterAnswer', () => {
     expect(s).toEqual({ kind: 'notice', text: '안 보냄 · 이미 다른 곳에서 답했어요' })
     expect(reduce(s, 'click', ctx()).screen).toEqual({ kind: 'board', cursor: 0 })
   })
+  it('an unknown outcome does not claim "not sent"', () => {
+    expect(afterAnswer({ ok: false, error: 'answer_unknown' }, 'Allow', 'Deploy')).toEqual({ kind: 'notice', text: '전달됐는지 몰라요 — 보드에서 확인' })
+  })
   it('reports what was sent', () => expect(afterAnswer({ ok: true, data: {} }, 'Allow', 'Deploy')).toMatchObject({ kind: 'notice', text: expect.stringContaining('보냄 · Allow') }))
 })
 

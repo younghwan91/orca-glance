@@ -37,10 +37,10 @@
 - Create: `package.json` (npm workspaces `bridge`, `plugin`; scripts `check` = run both), `.gitignore` (`node_modules`, `dist`, `*.ehpk`, `.env*`), `LICENSE` (MIT, younghwan91), `tsconfig.base.json`, `.github/workflows/ci.yml` (job `check`: node 22, `npm ci`, `npm run check`), `scripts/secret-check.mjs`, `CLAUDE.md` (commands + git flow + rules from Global Constraints)
 - Test: `scripts/secret-check.test.mjs` (run by `npm run check`)
 
-- [ ] Step 1: test — `secret-check` flags a file containing `<host>.tail<hex>.ts.net` and a 64-hex string; passes the placeholder `YOUR-HOST.YOUR-TAILNET.ts.net`.
-- [ ] Step 2: implement `scripts/secret-check.mjs`: scan `git ls-files`, regex `/[a-z0-9-]+\.tail[0-9a-f]+\.ts\.net/` and `/\b[0-9a-f]{64}\b/` (exclude `package-lock.json`); exit 1 with file:line.
-- [ ] Step 3: `npm run check` passes; commit `chore: scaffold monorepo with CI and secret check`.
-- [ ] Step 4: `gh repo create younghwan91/orca-glance --public --source . --push`; create `develop` from `main`; add rulesets "main via PR" and "develop via PR" (copy from `younghwan91/coin-glance`, `strict_required_status_checks_policy: true`, required check `check`). Set default branch `develop`. Work continues on `feat/*` branches with PRs into `develop`.
+- [x] Step 1: test — `secret-check` flags a file containing `<host>.tail<hex>.ts.net` and a 64-hex string; passes the placeholder `YOUR-HOST.YOUR-TAILNET.ts.net`.
+- [x] Step 2: implement `scripts/secret-check.mjs`: scan `git ls-files`, regex `/[a-z0-9-]+\.tail[0-9a-f]+\.ts\.net/` and `/\b[0-9a-f]{64}\b/` (exclude `package-lock.json`); exit 1 with file:line.
+- [x] Step 3: `npm run check` passes; commit `chore: scaffold monorepo with CI and secret check`.
+- [x] Step 4: `gh repo create younghwan91/orca-glance --public --source . --push`; create `develop` from `main`; add rulesets "main via PR" and "develop via PR" (copy from `younghwan91/coin-glance`, `strict_required_status_checks_policy: true`, required check `check`). Set default branch `develop`. Work continues on `feat/*` branches with PRs into `develop`.
 
 ### Task 2: Orca local RPC client
 
@@ -52,9 +52,9 @@
 - `payloadFingerprint(method: string, sessionId: string, fields: Record<string, unknown>): string` — sha256 hex of `canonicalize({method, sessionId, fields})`, canonicalize = Orca's (sorted keys, drop `undefined`, `null`→`null`).
 - `makeEnvelope(method: string, sessionId: string, fence: unknown, fields: Record<string, unknown>): { sessionId; clientOperationId; expectedRuntimeFence; payloadFingerprint }` — `clientOperationId = `${Date.now()}`.padStart(13,'0') + '-' + randomBytes(16).hex`.
 
-- [ ] Step 1: tests with a fake NDJSON unix server in a temp dir: `call` sends `{id, authToken, method, params}\n` and resolves the matching `id`; skips `{"_keepalive":true}` lines; `ok:false` → `OrcaError('rpc')`; missing socket → `unavailable`; no reply in `timeoutMs` → `timeout`; `reconnects after runtime file changes` (rewrite runtime file with new socket + token, next call uses them).
-- [ ] Step 2: test `payloadFingerprint` against fixture: `payloadFingerprint('agentSession.respondTo:approval','s1',{itemId:'i1',expectedRevision:3,optionId:'allow_once',feedback:undefined})` equals sha256 hex of the string `{"fields":{"expectedRevision":3,"itemId":"i1","optionId":"allow_once"},"method":"agentSession.respondTo:approval","sessionId":"s1"}`.
-- [ ] Step 3: implement (one connection per call; `node:net`, `node:crypto`). Run tests, commit `feat(bridge): local orcad RPC client`.
+- [x] Step 1: tests with a fake NDJSON unix server in a temp dir: `call` sends `{id, authToken, method, params}\n` and resolves the matching `id`; skips `{"_keepalive":true}` lines; `ok:false` → `OrcaError('rpc')`; missing socket → `unavailable`; no reply in `timeoutMs` → `timeout`; `reconnects after runtime file changes` (rewrite runtime file with new socket + token, next call uses them).
+- [x] Step 2: test `payloadFingerprint` against fixture: `payloadFingerprint('agentSession.respondTo:approval','s1',{itemId:'i1',expectedRevision:3,optionId:'allow_once',feedback:undefined})` equals sha256 hex of the string `{"fields":{"expectedRevision":3,"itemId":"i1","optionId":"allow_once"},"method":"agentSession.respondTo:approval","sessionId":"s1"}`.
+- [x] Step 3: implement (one connection per call; `node:net`, `node:crypto`). Run tests, commit `feat(bridge): local orcad RPC client`.
 
 ### Task 3: Status and prompt model (pure)
 
@@ -68,8 +68,8 @@
 - `pendingPrompt(history: { items: unknown[] }): PendingPrompt | null` — newest item with `kind` approval/question and `resolution.state === 'pending'`; approval `text` = `title + '\n' + detail`; `phoneOnly` = option id ends `_always`; question with `questions.length > 1` or any `multiSelect` → `readOnly: true`; unknown kinds ignored.
 - `lastMessage(history): string`
 
-- [ ] Step 1: tests — ordering + 24 h cutoff + 20-row cap + sub-agent hidden (ps fixture); approval parse incl. `phoneOnly`; single question parse; `multi-question is readOnly`; resolved prompt → null.
-- [ ] Step 2: implement; tests pass; commit `feat(bridge): status and prompt model`.
+- [x] Step 1: tests — ordering + 24 h cutoff + 20-row cap + sub-agent hidden (ps fixture); approval parse incl. `phoneOnly`; single question parse; `multi-question is readOnly`; resolved prompt → null.
+- [x] Step 2: implement; tests pass; commit `feat(bridge): status and prompt model`.
 
 ### Task 4: HTTP API with auth
 
@@ -81,16 +81,16 @@
 - Routes: `GET /status` (`worktree.ps` → `toStatus`, 1 s cache); `GET /items/:id` (`agentSession.history {sessionId:id, direction:'tail', limit:50}` → `{ state, prompt: PendingPrompt|null, message }`); `POST /items/:id/answer {itemId, revision, optionId}` → re-reads history, `409 stale` if item not pending or revision differs, `403 permanent_option` if `optionId` ends `_always` or the prompt is `readOnly`, else `agentSession.respondToApproval {envelope, itemId, expectedRevision: revision, optionId}` / `agentSession.respondToQuestion {envelope, itemId, expectedRevision: revision, optionId}` with `makeEnvelope('agentSession.respondTo:approval'|'agentSession.respondTo:question', id, history.fence, fieldsWithoutEnvelope)`. `OPTIONS` for CORS. Errors: `401 unauthorized`, `404`, `503 orca_unavailable`, `502 orca_error` as `{error: code}`.
 - Auth: `Authorization: Bearer` compared with `timingSafeEqual`; CORS `Access-Control-Allow-Origin` echoes the request origin only if in `allowedOrigins` (empty list = allow any origin; token is the gate).
 
-- [ ] Step 1: tests with a stub `rpc`: missing/wrong token → 401; `/status` shape; `/items/:id` blocked returns prompt; `answer with old revision → 409 stale`; `_always` → 403; happy path calls `agentSession.respondToApproval` with envelope whose `payloadFingerprint` matches `payloadFingerprint(...)` of the fields; rpc `unavailable` → 503.
-- [ ] Step 2: implement; `main.ts` = `loadConfig` + `createServer(...).listen(port,'127.0.0.1')`; build with `tsc` to `bridge/dist`. Tests pass; commit `feat(bridge): authenticated HTTP API`.
+- [x] Step 1: tests with a stub `rpc`: missing/wrong token → 401; `/status` shape; `/items/:id` blocked returns prompt; `answer with old revision → 409 stale`; `_always` → 403; happy path calls `agentSession.respondToApproval` with envelope whose `payloadFingerprint` matches `payloadFingerprint(...)` of the fields; rpc `unavailable` → 503.
+- [x] Step 2: implement; `main.ts` = `loadConfig` + `createServer(...).listen(port,'127.0.0.1')`; build with `tsc` to `bridge/dist`. Tests pass; commit `feat(bridge): authenticated HTTP API`.
 
 ### Task 5: Deploy on simnode + live smoke test
 
 **Files:** Create `bridge/deploy/orca-glance-bridge.service` (user unit, `ExecStart=/usr/bin/env node %h/git/orca-glance/bridge/dist/main.js`, `Restart=always`), `bridge/scripts/smoke.mjs`, docs section in `bridge/README.md`
 
-- [ ] Step 1: `bridge/scripts/smoke.mjs`: with config token, `GET /status` must be 200 with `counts`; with `--answer <sessionId>` it fetches the item and, if a single-question prompt is pending, answers its first option and polls `/status` until that id leaves `waiting` (timeout 60 s). Exit code = pass/fail.
+- [x] Step 1: `bridge/scripts/smoke.mjs`: with config token, `GET /status` must be 200 with `counts`; with `--answer <sessionId>` it fetches the item and, if a single-question prompt is pending, answers its first option and polls `/status` until that id leaves `waiting` (timeout 60 s). Exit code = pass/fail.
 - [ ] Step 2: install: `systemctl --user enable --now orca-glance-bridge`; `loginctl enable-linger` status check (if not enabled, ask the user to run `! sudo loginctl enable-linger young`). `tailscale serve --bg 8765` (if it needs operator rights, ask the user for `! sudo tailscale set --operator=young`). Verify `curl -H "Authorization: Bearer …" https://<self>.ts.net/status` → 200 from simnode.
-- [ ] Step 3: live contract check: launch a throwaway chat via `orca agent launch` asking Claude to call AskUserQuestion with two options; run `smoke.mjs --answer <id>`; it passes. Then do the same with a permission prompt answered `allow_once` via `curl`. Record result in `docs/ledger.md`. Commit `feat(bridge): systemd unit and live smoke test`.
+- [x] Step 3: live contract check: launch a throwaway chat via `orca agent launch` asking Claude to call AskUserQuestion with two options; run `smoke.mjs --answer <id>`; it passes. Then do the same with a permission prompt answered `allow_once` via `curl`. Record result in `docs/ledger.md`. Commit `feat(bridge): systemd unit and live smoke test`.
 
 ### Task 6: Plugin logic (pure)
 
@@ -102,22 +102,22 @@
 - `board.ts`: `boardText(status, cursor): string` — line 1 `🔒{blocked} ?{waiting} ▶{working} ✓{done}`, then one line per item `{icon} {title} — {summary}` truncated to 40 code points, cursor marked `▸`, unread done marked `•`; empty → `Nothing running`. Icons: blocked `🔒`, waiting `?`, working `▶`, done `✓` (verify glyphs render in the simulator; fall back to ASCII `!`, `?`, `>`, `v` if not).
 - `nav.ts`: `type Screen = {kind:'board'; cursor:number} | {kind:'item'; id:string; cursor:number} | {kind:'confirm'; id:string; optionIndex:number} | {kind:'notice'; text:string}`; `reduce(screen, event: 'up'|'down'|'click'|'double'|'long', ctx): { screen: Screen; effect?: 'refresh'|'exit'|{answer:{id; itemId; revision; optionId}} }`. Board: up/down move, click open, double exit, long refresh. Item: up/down over options (skip `phoneOnly`, none selectable when `readOnly`), click → confirm, double → board. Confirm: click → answer effect, double → item.
 
-- [ ] Step 1: tests — `truncate keeps surrogate pairs` (Korean + emoji), board ordering text, nav transitions incl. `phoneOnly` skipped, readOnly has no confirm, `stale answer returns to board` (notice "Already answered" then board), `orca_unavailable` → board text `Orca offline`.
-- [ ] Step 2: implement; tests pass; commit `feat(plugin): board, navigation and API client`.
+- [x] Step 1: tests — `truncate keeps surrogate pairs` (Korean + emoji), board ordering text, nav transitions incl. `phoneOnly` skipped, readOnly has no confirm, `stale answer returns to board` (notice "Already answered" then board), `orca_unavailable` → board text `Orca offline`.
+- [x] Step 2: implement; tests pass; commit `feat(plugin): board, navigation and API client`.
 
 ### Task 7: Plugin glasses + phone pages, packaging
 
 **Files:** Create `plugin/index.html`, `plugin/src/main.ts`, `plugin/src/phone.ts`, `plugin/app.json` (`package_id` `com.younghwan91.orcaglance`, name "Orca Glance", whitelist `["https://YOUR-HOST.YOUR-TAILNET.ts.net"]`), `plugin/scripts/pack.mjs`, `plugin/vite.config.ts`; Test `plugin/test/manifest.test.ts`
 
-- [ ] Step 1: test — `app.json` and `package.json` versions match; `pack.mjs --origin https://<host>.<tailnet>.ts.net` writes a temp manifest with that whitelist and leaves the committed `app.json` unchanged.
-- [ ] Step 2: `main.ts`: one full-screen text container (`isEventCapture: 1`), `textContainerUpgrade` for redraws, event mapping as in coin-glance (`SCROLL_TOP/BOTTOM`, `CLICK`, `DOUBLE_CLICK`, `LONG_PRESS`, `FOREGROUND_ENTER` → refresh); poll `/status` every 3 s while foreground and input within the last 5 min; settings from `bridge.getLocalStorage('orca-glance.settings')` (`{origin, token}`).
-- [ ] Step 3: `phone.ts`: origin + token fields, Save, "Test connection" (calls `/status`, shows counts or error), gesture hint. Token input `type=password`.
-- [ ] Step 4: run in simulator against the live bridge (`npm run dev` + simulator automation `POST /api/input`), screenshot board and a prompt page to `docs/glasses-*.png` (greyscale, no real conversation content — use the throwaway chat from Task 5). Commit `feat(plugin): glasses and phone pages with packaging`.
+- [x] Step 1: test — `app.json` and `package.json` versions match; `pack.mjs --origin https://<host>.<tailnet>.ts.net` writes a temp manifest with that whitelist and leaves the committed `app.json` unchanged.
+- [x] Step 2: `main.ts`: one full-screen text container (`isEventCapture: 1`), `textContainerUpgrade` for redraws, event mapping as in coin-glance (`SCROLL_TOP/BOTTOM`, `CLICK`, `DOUBLE_CLICK`, `LONG_PRESS`, `FOREGROUND_ENTER` → refresh); poll `/status` every 3 s while foreground and input within the last 5 min; settings from `bridge.getLocalStorage('orca-glance.settings')` (`{origin, token}`).
+- [x] Step 3: `phone.ts`: origin + token fields, Save, "Test connection" (calls `/status`, shows counts or error), gesture hint. Token input `type=password`.
+- [x] Step 4: run in simulator against the live bridge (`npm run dev` + simulator automation `POST /api/input`), screenshot board and a prompt page to `docs/glasses-*.png` (greyscale, no real conversation content — use the throwaway chat from Task 5). Commit `feat(plugin): glasses and phone pages with packaging`.
 
 ### Task 8: README, release, real-glasses check
 
 **Files:** Create `README.md` (English), `README.ko.md`; Modify `docs/ledger.md`
 
-- [ ] Step 1: README per user rules: one-line pitch, glasses screenshot, how it works (diagram line), Quick start (bridge install, tailscale serve, build plugin with your origin, QR install), safety notes (owner access; internal Orca RPC; no permanent grants from glasses), MIT.
+- [x] Step 1: README per user rules: one-line pitch, glasses screenshot, how it works (diagram line), Quick start (bridge install, tailscale serve, build plugin with your origin, QR install), safety notes (owner access; internal Orca RPC; no permanent grants from glasses), MIT.
 - [ ] Step 2: user tests on real G2 (QR via `npx evenhub qr --url http://<simnode tailnet ip>:5173`): permission + question answered from glasses. Record in ledger.
 - [ ] Step 3: `release/0.1.0` → `main`, tag `v0.1.0`; release notes only, no `.ehpk` asset (each user builds with their own bridge origin).

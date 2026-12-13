@@ -15,11 +15,13 @@ Plan: docs/superpowers/plans/2026-12-12-orca-glance-phase1.md
 
 - 2026-12-12: plugin merged (#2). Even Hub simulator against the live bridge: a real Orca question opened, answered and confirmed from the glasses UI; the agent continued. Whole-branch review fixes merged (approval options by intent, UTF-8 stream, stale mapping, display-width text, stray-event guard, wider secret scan).
 - 2026-12-12: UX v2 merged (#4): Korean board (conclusion-first header, word tags, question text on the board, elapsed/age times, stale banner, full-text page, 400 ms confirm guard), token baked into the private .ehpk. Simulator measurement: ~58 cells × 10 lines per screen; textContainerUpgrade rejects >~1000 UTF-8 bytes, guarded by fitBytes and a per-screen budget test.
+- 2026-12-12: glyph icons (#6): compact symbols the glasses font can draw.
+- 2026-12-13: deferred review minors fixed: one status poll in flight at a time; `actionablePromptIds` decides when Orca sends it; a respondTo timeout is 504 `answer_unknown` ("전달됐는지 몰라요"), not "Orca down"; malformed path → 400 `bad_path`; CORS stays open by default (bearer token is the guard) and logs each new origin once so `allowedOrigins` can be set.
 
 ## Open
 - Enable Tailscale Serve for the tailnet (admin console), then `tailscale serve --bg 8765`.
 - `sudo loginctl enable-linger young` so the bridge starts at boot.
 - Live approval answer from the glasses once a session that asks for permissions exists.
 - Real G2: check the 58×10 layout, 1000-byte limit and icon glyphs (▲◆▶●○①) hold on real hardware, a double-tap does not also deliver a click first (confirm screen), and that `•`, `—`, `…` render.
-- Deferred review minors: in-flight guard on polls; `actionablePromptIds` authoritative when present; respondTo timeout wording; 400 on malformed path; CORS default.
+- After the real-glasses run: copy the origin the bridge logged (`journalctl --user -u orca-glance-bridge | grep cors:`) into `allowedOrigins`.
 - Release 0.1.0 (`release/0.1.0` → main, tag) after the real-glasses check.

@@ -109,12 +109,13 @@ const optionsOf = (raw: unknown, isApproval: boolean): PromptOption[] =>
 export function pendingPrompt(history: unknown): PendingPrompt | null {
   const page = pageOf(history)
   const items: any[] = Array.isArray(page.items) ? page.items : []
-  const actionable: string[] = Array.isArray(page.actionablePromptIds) ? page.actionablePromptIds : []
+  // When Orca lists the actionable prompts, that list decides; older replies fall back to the item's own state.
+  const actionable: string[] | null = Array.isArray(page.actionablePromptIds) ? page.actionablePromptIds : null
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i]
     const body = it?.body
     if (body?.kind !== 'approval' && body?.kind !== 'question') continue
-    const pending = actionable.includes(it.itemId) || body.resolution?.state === 'pending'
+    const pending = actionable ? actionable.includes(it.itemId) : body.resolution?.state === 'pending'
     if (!pending) continue
     const revision = Number(it.revision)
     if (body.kind === 'approval') {
