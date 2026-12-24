@@ -76,6 +76,18 @@ export function fitBytes(s: string, max = MAX_BYTES): string {
   return head + last + (enc.encode(head + last).length < enc.encode(s).length ? '…' : '')
 }
 
+/** How many lines from `offset` fit in `maxLines` lines and `maxBytes` UTF-8 bytes (at least one). */
+export function linesThatFit(lines: string[], offset: number, maxLines: number, maxBytes: number): number {
+  let n = 0
+  let bytes = 0
+  while (n < maxLines && offset + n < lines.length) {
+    bytes += enc.encode(lines[offset + n]).length + 1
+    if (n > 0 && bytes > maxBytes) break
+    n++
+  }
+  return n
+}
+
 /** Non-ASCII glyphs the glasses font draws (checked in the simulator). App copy uses only these. */
 export const RENDERABLE = new Set([...'•·…—–▲△▼▽▶◀◆◇■□●○◎★☆→←↑↓①②③④⑤⑥⑦⑧⑨⑴⑵※§¶†‡°±×÷♪♥♣♠│─┌┐└┘├┤┬┴┼█░▒▓'])
 

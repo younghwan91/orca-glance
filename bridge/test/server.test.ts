@@ -141,6 +141,17 @@ describe('POST /items/:id/answer', () => {
     expect(s.calls.some(c => c.method.startsWith('agentSession.respondTo'))).toBe(false)
   })
 
+  it('answers an older prompt that is still open while a newer one is pending', async () => {
+    const [ap] = approval.page.items.filter(i => i.itemId === 'ap1')
+    const two = { page: { ...approval.page, items: [...approval.page.items, { ...ap, itemId: 'ap2', revision: 9 }], actionablePromptIds: ['ap1', 'ap2'] } }
+    const s = stubRpc({ 'agentSession.history': () => two, 'agentSession.respondToApproval': () => ({}) })
+    const req = await start(s.rpc)
+    expect((await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })).status).toBe(200)
+    expect(s.calls.at(-1)!.params).toMatchObject({ itemId: 'ap1', expectedRevision: 4 })
+    two.page.actionablePromptIds = ['ap2']
+    expect((await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })).status).toBe(409)
+  })
+
   it('refuses permanent options with 403', async () => {
     const s = stubRpc({ 'agentSession.history': () => approval })
     const req = await start(s.rpc)
@@ -159,8 +170,8 @@ describe('POST /items/:id/answer', () => {
     }
   })
 
-  it('a respondTo timeout is 504 answer_unknown, not "Orca is down"', async () => {
-    const s = stubRpc({ 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => { throw new OrcaError('timeout', 'x') } })
+  it.each(['timeout', 'no_reply'] as const)('a respondTo %s is 504 answer_unknown, not "Orca is down"', async code => {
+    const s = stubRpc({ 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => { throw new OrcaError(code, 'x') } })
     const req = await start(s.rpc)
     const r = await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })
     expect(r.status).toBe(504)

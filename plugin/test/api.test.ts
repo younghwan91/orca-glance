@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest'
-import { BridgeApi } from '../src/api'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { BridgeApi, GET_TIMEOUT_MS, POST_TIMEOUT_MS } from '../src/api'
 
 const fakeFetch = (status: number, body: unknown, seen: any[] = []) =>
   (async (url: string, init: any) => { seen.push({ url, init }); return new Response(JSON.stringify(body), { status }) }) as any
+
+afterEach(() => { vi.useRealTimers() })
 
 describe('BridgeApi', () => {
   it('sends the bearer token and returns data', async () => {
@@ -20,6 +22,25 @@ describe('BridgeApi', () => {
   it('maps fetch failures to network', async () => {
     const api = new BridgeApi('https://h.example', 't', (async () => { throw new TypeError('x') }) as any)
     expect(await api.item('s')).toEqual({ ok: false, error: 'network' })
+  })
+  it('an answer without the bridge\'s own reply is unknown, not "not sent"', async () => {
+    const a = { itemId: 'i', revision: 1, optionId: 'o' }
+    const lost = new BridgeApi('https://h.example', 't', (async () => { throw new TypeError('x') }) as any)
+    const proxy = new BridgeApi('https://h.example', 't', (async () => new Response('Bad Gateway', { status: 502 })) as any)
+    expect(await lost.answer('s', a)).toEqual({ ok: false, error: 'answer_unknown' })
+    expect(await proxy.answer('s', a)).toEqual({ ok: false, error: 'answer_unknown' })
+    expect(await proxy.status()).toEqual({ ok: false, error: 'http_502' })
+  })
+  it('cuts off a request that never settles', async () => {
+    vi.useFakeTimers()
+    const api = new BridgeApi('https://h.example', 't', (_u, init) =>
+      new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted')))))
+    const get = api.status()
+    await vi.advanceTimersByTimeAsync(GET_TIMEOUT_MS)
+    expect(await get).toEqual({ ok: false, error: 'network' })
+    const post = api.answer('s', { itemId: 'i', revision: 1, optionId: 'o' })
+    await vi.advanceTimersByTimeAsync(POST_TIMEOUT_MS)
+    expect(await post).toEqual({ ok: false, error: 'answer_unknown' })
   })
   it('posts answers as JSON to the item route', async () => {
     const seen: any[] = []

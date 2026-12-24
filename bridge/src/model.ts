@@ -106,7 +106,8 @@ const optionsOf = (raw: unknown, isApproval: boolean): PromptOption[] =>
       phoneOnly: isApproval && !ONE_TIME_INTENTS.has(o.intent),
     }))
 
-export function pendingPrompt(history: unknown): PendingPrompt | null {
+/** The newest open prompt, or the open prompt with `itemId` when given. */
+export function pendingPrompt(history: unknown, itemId?: string): PendingPrompt | null {
   const page = pageOf(history)
   const items: any[] = Array.isArray(page.items) ? page.items : []
   // When Orca lists the actionable prompts, that list decides; older replies fall back to the item's own state.
@@ -115,6 +116,7 @@ export function pendingPrompt(history: unknown): PendingPrompt | null {
     const it = items[i]
     const body = it?.body
     if (body?.kind !== 'approval' && body?.kind !== 'question') continue
+    if (itemId !== undefined && it.itemId !== itemId) continue
     const pending = actionable ? actionable.includes(it.itemId) : body.resolution?.state === 'pending'
     if (!pending) continue
     const revision = Number(it.revision)

@@ -86,12 +86,14 @@ async function loadStatus() {
   draw()
 }
 
+let openSeq = 0
 async function openItem(id: string) {
   if (!api) return
+  const seq = ++openSeq // a reload replaces the load in flight; its late reply must not move the cursor
   detail = null
   draw()
   const r = await api.item(id)
-  if (screen.kind !== 'item' || screen.id !== id) return
+  if (seq !== openSeq || screen.kind !== 'item' || screen.id !== id) return
   if (r.ok) {
     detail = r.data
     screen = { ...screen, cursor: firstSelectable(detail) }
@@ -105,12 +107,15 @@ async function openItem(id: string) {
 function scheduleNoticeExit() {
   clearTimeout(noticeTimer)
   noticeTimer = setTimeout(() => {
-    if (screen.kind === 'notice') { screen = { kind: 'board', cursor: 0 }; refresh() }
+    if (screen.kind === 'notice') { screen = { kind: 'board', cursor: 0 }; draw(); refresh() }
   }, NOTICE_MS)
 }
 
+let sending = false
 async function handle(ev: Event) {
-  const wasStale = screen.kind === 'board' && (!polling() || statusError != null)
+  if (sending) return // the result must not land on top of another screen the user moved to
+  // Double-tap still exits while the bridge is down.
+  const wasStale = screen.kind === 'board' && (!polling() || (statusError != null && ev !== 'double'))
   lastInput = Date.now()
   if (wasStale) { await refresh(); return } // first gesture on a frozen board just wakes it
   const r = reduce(screen, ev, { status, detail, now: Date.now() })
@@ -124,7 +129,11 @@ async function handle(ev: Event) {
   if ('answer' in e && api) {
     const { id, ...answer } = e.answer
     const label = detail?.prompt?.options.find(o => o.id === answer.optionId)?.label ?? ''
-    screen = afterAnswer(await api.answer(id, answer), label, itemOf(id)?.title ?? '')
+    const title = itemOf(id)?.title ?? ''
+    clearTimeout(noticeTimer)
+    sending = true
+    const result = await api.answer(id, answer).finally(() => { sending = false })
+    screen = afterAnswer(result, label, title)
     detail = null
     draw()
     scheduleNoticeExit()

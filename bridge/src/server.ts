@@ -71,8 +71,8 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     const { itemId, revision, optionId } = body ?? {}
     if (typeof itemId !== 'string' || typeof optionId !== 'string' || !Number.isFinite(revision)) throw new HttpError(400, 'bad_request')
     const h = await history(id)
-    const p = pendingPrompt(h)
-    if (!p || p.itemId !== itemId || p.revision !== revision) throw new HttpError(409, 'stale')
+    const p = pendingPrompt(h, itemId) // by id: a newer prompt must not make this one look answered
+    if (!p || p.revision !== revision) throw new HttpError(409, 'stale')
     if (p.readOnly) throw new HttpError(403, 'permanent_option')
     const opt = p.options.find(o => o.id === optionId)
     if (!opt) throw new HttpError(400, 'unknown_option')
@@ -90,7 +90,7 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     } catch (e) {
       if (e instanceof OrcaError && e.orcaCode && STALE_CODES.has(e.orcaCode)) throw new HttpError(409, 'stale')
       // The request reached Orca but no reply came: it may have been applied, so never say "not sent".
-      if (e instanceof OrcaError && e.code === 'timeout') { cache = null; throw new HttpError(504, 'answer_unknown') }
+      if (e instanceof OrcaError && (e.code === 'timeout' || e.code === 'no_reply')) { cache = null; throw new HttpError(504, 'answer_unknown') }
       throw e
     }
     cache = null
@@ -134,7 +134,7 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.code })
       if (e instanceof OrcaError) {
-        if (e.code === 'unavailable' || e.code === 'timeout') return send(res, 503, { error: 'orca_unavailable' })
+        if (e.code !== 'rpc') return send(res, 503, { error: 'orca_unavailable' })
         console.error(`orca rpc error: ${e.orcaCode ?? ''} ${e.message}`)
         return send(res, 502, { error: 'orca_error' })
       }
