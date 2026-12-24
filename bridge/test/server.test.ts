@@ -52,6 +52,16 @@ describe('auth', () => {
     expect(r.status).toBe(401)
     expect(await r.json()).toEqual({ error: 'unauthorized' })
   })
+  it('guards the item and answer routes before touching Orca', async () => {
+    const s = stubRpc({ 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => ({}) })
+    const req = await start(s.rpc)
+    const body = JSON.stringify({ itemId: 'ap1', revision: 4, optionId: 'allow' })
+    for (const token of [null, 'nope']) {
+      expect((await req('/items/s-blocked', { token })).status).toBe(401)
+      expect((await req('/items/s-blocked/answer', { method: 'POST', body, token })).status).toBe(401)
+    }
+    expect(s.calls).toEqual([])
+  })
   it('rejects a wrong token', async () => {
     const req = await start(stubRpc({ 'worktree.ps': () => ps }).rpc)
     expect((await req('/status', { token: 'nope' })).status).toBe(401)
@@ -126,6 +136,15 @@ describe('POST /items/:id/answer', () => {
     expect(envelope.sessionId).toBe('s-blocked')
     expect(envelope.expectedRuntimeFence).toBe(13)
     expect(envelope.payloadFingerprint).toBe(payloadFingerprint('agentSession.respondTo:approval', 's-blocked', fields))
+  })
+
+  it('drops the cached status after an answer', async () => {
+    const s = stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => approval, 'agentSession.respondToApproval': () => ({}) })
+    const req = await start(s.rpc)
+    await req('/status')
+    await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })
+    await req('/status')
+    expect(s.calls.filter(c => c.method === 'worktree.ps')).toHaveLength(2)
   })
 
   it('answers a single question with optionId', async () => {
@@ -226,6 +245,13 @@ describe('CORS', () => {
 })
 
 describe('loadConfig', () => {
+  it('refuses a missing or short token', () => {
+    const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'config.json')
+    for (const cfg of [{}, { token: 'x'.repeat(31) }]) {
+      writeFileSync(p, JSON.stringify(cfg))
+      expect(() => loadConfig(p)).toThrow(/token/)
+    }
+  })
   it('refuses a mistyped allowedOrigins instead of allowing every origin', () => {
     const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'config.json')
     writeFileSync(p, JSON.stringify({ token: 'x'.repeat(40), allowedOrigins: 'https://ok.example' }))

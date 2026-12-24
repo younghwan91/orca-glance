@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { OsEventTypeList } from '@evenrealities/even_hub_sdk'
+import { OsEventTypeList, OsEventTypeList as T } from '@evenrealities/even_hub_sdk'
 import { eventOf } from '../src/events'
 
 describe('eventOf', () => {
@@ -16,6 +16,10 @@ describe('eventOf', () => {
   it('never turns IMU or exit reports into a click', () => {
     expect(eventOf({ sysEvent: { imuData: { x: 1 } } })).toBeNull()
     expect(eventOf({ sysEvent: { systemExitReasonCode: 1 } })).toBeNull()
+  })
+  it('never turns an event type it does not know into a click', () => {
+    const known = [T.CLICK_EVENT, T.DOUBLE_CLICK_EVENT, T.LONG_PRESS_EVENT, T.SCROLL_TOP_EVENT, T.SCROLL_BOTTOM_EVENT, T.FOREGROUND_ENTER_EVENT]
+    for (let t = 0; t < 40; t++) if (!known.includes(t)) expect(eventOf({ sysEvent: { eventType: t } }), String(t)).toBeNull()
   })
   it('ignores empty events', () => expect(eventOf({})).toBeNull())
 })

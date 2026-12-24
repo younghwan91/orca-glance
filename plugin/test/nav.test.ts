@@ -94,6 +94,9 @@ describe('confirm', () => {
     expect(r.effect).toEqual({ answer: { id: 'a', itemId: 'ap1', revision: 4, optionId: 'allow' } })
     expect(r.screen).toEqual({ kind: 'notice', text: '보내는 중…' })
   })
+  it('only a tap sends', () => {
+    for (const ev of ['up', 'down', 'long', 'double'] as const) expect(reduce(c, ev, ctx(approval, NOW + 1000)).effect, ev).toBeUndefined()
+  })
   it('never sends a phone-only option', () => {
     expect(reduce({ ...c, optionIndex: 0 }, 'click', ctx(approval, NOW + 1000)).effect).toBeUndefined()
   })

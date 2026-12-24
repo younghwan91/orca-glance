@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { OsEventTypeList as T } from '@evenrealities/even_hub_sdk'
 import { GET_TIMEOUT_MS } from '../src/api'
 import type { Status } from '../src/api'
+import type { PhoneProps } from '../src/phone'
 
+const phone = vi.hoisted(() => ({ props: null as PhoneProps | null }))
 const even = vi.hoisted(() => ({
   shown: '', exits: 0, accept: true, emit: (_: unknown) => {},
   getLocalStorage: async () => JSON.stringify({ origin: 'https://h.example', token: 't' }),
@@ -14,7 +16,7 @@ const even = vi.hoisted(() => ({
   onEvenHubEvent: (f: (e: unknown) => void) => { even.emit = f },
 }))
 vi.mock('@evenrealities/even_hub_sdk', async orig => ({ ...(await orig<object>()), waitForEvenAppBridge: async () => even }))
-vi.mock('../src/phone', async orig => ({ ...(await orig<object>()), renderPhone: () => {} }))
+vi.mock('../src/phone', async orig => ({ ...(await orig<object>()), renderPhone: (_: unknown, p: PhoneProps) => { phone.props = p } }))
 
 const row = (id: string) => ({ id, state: 'blocked' as const, title: `T-${id}`, workspace: 'w', summary: 's', unread: false, updatedAt: 1, since: 1 })
 const status: Status = { counts: { blocked: 2, waiting: 0, working: 0, done: 0 }, items: [row('a'), row('b')] }
@@ -83,11 +85,51 @@ describe('main', () => {
     await tap()
     expect(posts()).toHaveLength(0)
     even.accept = true
-    await wait(3000)
+    await wait(2500) // the 3 s tick redraws it just now
     expect(even.shown).toContain('이렇게 보낼까요?')
+    await tap()
+    expect(posts()).toHaveLength(0) // the tap guard counts from when the page appeared
     await wait(500)
     await tap()
     expect(posts()).toHaveLength(1)
+  })
+
+  it('sends the option the confirm page names', async () => {
+    await tap()
+    await swipeDown()
+    await tap()
+    await wait(500)
+    expect(even.shown).toContain('② Deny')
+    expect(even.shown).not.toContain('Allow')
+    await tap()
+    expect(posts()[0]).toMatchObject({ path: '/items/a/answer', body: { itemId: 'p-a', revision: 1, optionId: 'deny' } })
+  })
+
+  it('the first tap on a paused board only wakes it', async () => {
+    await wait(6 * 60_000)
+    expect(even.shown).toContain('멈춤')
+    await tap()
+    expect(even.shown).toContain('응답 필요 2')
+    await tap()
+    expect(even.shown).toContain('승인 요청 · T-a')
+  })
+
+  it('the cursor stays on its agent when a poll re-sorts the board', async () => {
+    auto = r => (r.path === '/status' ? void r.reply({ ...status, items: [row('b'), row('a')] }) : answerGets(r))
+    await wait(3000)
+    await tap()
+    expect(even.shown).toContain('승인 요청 · T-a')
+  })
+
+  it('the phone page saves settings, says when it could not, and names a bad address', async () => {
+    const next = { origin: 'https://new.example', token: 'n' }
+    expect(await phone.props!.onSave(next)).toBe(true)
+    even.setLocalStorage = async () => false
+    expect(await phone.props!.onSave(next)).toBe(false)
+    even.setLocalStorage = async () => true
+    expect(await phone.props!.onTest(next)).toBe('연결됨 · 응답 필요 2 · 작업 0 · 완료 0')
+    auto = r => void r.reply({ hello: 1 })
+    expect(await phone.props!.onTest(next)).toContain('주소 확인')
   })
 
   it('draws the board as soon as the notice ends, without waiting for /status', async () => {

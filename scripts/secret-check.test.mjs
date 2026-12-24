@@ -40,5 +40,6 @@ test('flags tailnet and private IPs but not loopback', () => {
   assert.equal(findSecrets('e.txt', 'http://100.' + '88.34.6:5174').length, 1)
   assert.equal(findSecrets('f.txt', 'http://192.' + '168.45.5').length, 1)
   assert.equal(findSecrets('g.txt', 'http://10.' + '1.2.3').length, 1)
+  assert.equal(findSecrets('i.txt', 'http://172.' + '20.1.2').length, 1)
   assert.deepEqual(findSecrets('h.txt', 'http://127.0.0.1:8765'), [])
 })
