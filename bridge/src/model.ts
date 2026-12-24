@@ -1,6 +1,8 @@
 // Turns Orca's worktree.ps and agentSession.history replies into what the glasses show.
 // Both are internal Orca shapes, so every field is read defensively.
 
+import { OrcaError } from './orca-rpc.js'
+
 export type AgentState = 'blocked' | 'waiting' | 'working' | 'done'
 
 export type StatusItem = {
@@ -61,15 +63,26 @@ function preview(input: unknown): string {
   return typeof input === 'string' ? input : ''
 }
 
+const seenStates = new Set<string>()
+/** Logs each agent state this bridge does not know once: those agents are missing from the board. */
+function noteUnknownState(state: unknown) {
+  const s = String(state).slice(0, 40)
+  if (seenStates.has(s) || seenStates.size >= 20) return
+  seenStates.add(s)
+  console.warn(`orca: unknown agent state "${s}", agent hidden (Orca updated?)`)
+}
+
 export function toStatus(ps: unknown, now: number): Status {
-  const worktrees: any[] = Array.isArray(ps) ? ps : ((ps as any)?.worktrees ?? [])
+  const worktrees = Array.isArray(ps) ? ps : (ps as any)?.worktrees
+  // An empty board would claim nothing needs the user, so an unknown shape is an error.
+  if (!Array.isArray(worktrees)) throw new OrcaError('rpc', 'worktree.ps reply has no worktrees list')
   const items: StatusItem[] = []
   for (const w of worktrees) {
     for (const a of w?.agents ?? []) {
       const id = sessionIdOf(a?.paneKey)
       if (!id || a.parentPaneKey) continue
       const state = a.state as AgentState
-      if (!ORDER.includes(state)) continue
+      if (!ORDER.includes(state)) { noteUnknownState(a.state); continue }
       const updatedAt = Number(a.updatedAt) || 0
       if (state === 'done' && now - updatedAt > DAY_MS) continue
       const summary = a.toolName ? `${a.toolName}: ${squash(preview(a.toolInput))}` : squash(a.lastAssistantMessage)
@@ -106,7 +119,8 @@ const optionsOf = (raw: unknown, isApproval: boolean): PromptOption[] =>
       phoneOnly: isApproval && !ONE_TIME_INTENTS.has(o.intent),
     }))
 
-export function pendingPrompt(history: unknown): PendingPrompt | null {
+/** The newest open prompt, or the open prompt with `itemId` when given. */
+export function pendingPrompt(history: unknown, itemId?: string): PendingPrompt | null {
   const page = pageOf(history)
   const items: any[] = Array.isArray(page.items) ? page.items : []
   // When Orca lists the actionable prompts, that list decides; older replies fall back to the item's own state.
@@ -115,6 +129,7 @@ export function pendingPrompt(history: unknown): PendingPrompt | null {
     const it = items[i]
     const body = it?.body
     if (body?.kind !== 'approval' && body?.kind !== 'question') continue
+    if (itemId !== undefined && it.itemId !== itemId) continue
     const pending = actionable ? actionable.includes(it.itemId) : body.resolution?.state === 'pending'
     if (!pending) continue
     const revision = Number(it.revision)

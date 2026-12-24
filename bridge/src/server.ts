@@ -11,6 +11,8 @@ class HttpError extends Error {
 }
 
 const STATUS_CACHE_MS = 1000
+/** Prompt lookups only enrich the board: a slow one must not push /status past the plugin's 15 s deadline. */
+const PROMPT_LOOKUP_MS = 3000
 /** Orca's refusals that mean the prompt moved on since we read it. */
 const STALE_CODES = new Set(['agent_session_item_revision_stale', 'agent_session_already_resolved', 'agent_session_stale_fence'])
 const MAX_BODY = 16 * 1024
@@ -42,7 +44,7 @@ function sessionParam(raw: string): string {
   try { return decodeURIComponent(raw) } catch { throw new HttpError(400, 'bad_path') }
 }
 
-export function createServer(deps: { rpc: Rpc; config: Config; now?: () => number }): http.Server {
+export function createServer(deps: { rpc: Rpc; config: Config; now?: () => number; promptLookupMs?: number }): http.Server {
   const { rpc, config } = deps
   const now = deps.now ?? Date.now
   let cache: { at: number; status: Status } | null = null
@@ -56,7 +58,9 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     // Needs-you rows are few: read their open prompt so the board says what is asked.
     s.items = await Promise.all(s.items.map(async it => {
       if (it.state !== 'blocked' && it.state !== 'waiting') return it
-      try { return withPrompt(it, pendingPrompt(await history(it.id))) } catch { return it }
+      let timer: NodeJS.Timeout | undefined
+      const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), deps.promptLookupMs ?? PROMPT_LOOKUP_MS) })
+      try { return withPrompt(it, pendingPrompt(await Promise.race([history(it.id), late]))) } catch { return it } finally { clearTimeout(timer) }
     }))
     cache = { at: t, status: s }
     return s
@@ -71,8 +75,8 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     const { itemId, revision, optionId } = body ?? {}
     if (typeof itemId !== 'string' || typeof optionId !== 'string' || !Number.isFinite(revision)) throw new HttpError(400, 'bad_request')
     const h = await history(id)
-    const p = pendingPrompt(h)
-    if (!p || p.itemId !== itemId || p.revision !== revision) throw new HttpError(409, 'stale')
+    const p = pendingPrompt(h, itemId) // by id: a newer prompt must not make this one look answered
+    if (!p || p.revision !== revision) throw new HttpError(409, 'stale')
     if (p.readOnly) throw new HttpError(403, 'permanent_option')
     const opt = p.options.find(o => o.id === optionId)
     if (!opt) throw new HttpError(400, 'unknown_option')
@@ -90,7 +94,7 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     } catch (e) {
       if (e instanceof OrcaError && e.orcaCode && STALE_CODES.has(e.orcaCode)) throw new HttpError(409, 'stale')
       // The request reached Orca but no reply came: it may have been applied, so never say "not sent".
-      if (e instanceof OrcaError && e.code === 'timeout') { cache = null; throw new HttpError(504, 'answer_unknown') }
+      if (e instanceof OrcaError && (e.code === 'timeout' || e.code === 'no_reply')) { cache = null; throw new HttpError(504, 'answer_unknown') }
       throw e
     }
     cache = null
@@ -134,7 +138,7 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, { error: e.code })
       if (e instanceof OrcaError) {
-        if (e.code === 'unavailable' || e.code === 'timeout') return send(res, 503, { error: 'orca_unavailable' })
+        if (e.code !== 'rpc') return send(res, 503, { error: 'orca_unavailable' })
         console.error(`orca rpc error: ${e.orcaCode ?? ''} ${e.message}`)
         return send(res, 502, { error: 'orca_error' })
       }

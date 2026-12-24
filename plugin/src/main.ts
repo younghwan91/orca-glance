@@ -18,6 +18,7 @@ const TEXT_NAME = 'main'
 const POLL_MS = 3000
 const IDLE_MS = 5 * 60_000
 const NOTICE_MS = 2500
+const DRAW_TIMEOUT_MS = 3000
 
 const bridge = await waitForEvenAppBridge()
 
@@ -57,12 +58,26 @@ function text(): string {
   }
 }
 
+/** What the glasses last accepted. A refused draw leaves it alone, so the next draw tries again. */
 let shown = ''
-function draw() {
-  const content = fitBytes(text())
-  if (content === shown) return
-  shown = content
-  bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: TEXT_ID, containerName: TEXT_NAME, content })).catch(() => {})
+let drawing = false
+async function draw() {
+  if (drawing) return // the running loop picks up the newest text
+  drawing = true
+  for (let content = fitBytes(text()); content !== shown; content = fitBytes(text())) {
+    if (!(await upgrade(content))) break
+    shown = content
+    // The tap guard counts from when the user can see the page.
+    if (screen.kind === 'confirm' && content === fitBytes(text())) screen = { ...screen, at: Date.now() }
+  }
+  drawing = false
+}
+
+function upgrade(content: string): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), DRAW_TIMEOUT_MS) })
+  const sent = bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: TEXT_ID, containerName: TEXT_NAME, content })).catch(() => false)
+  return Promise.race([sent, late]).finally(() => clearTimeout(timer))
 }
 
 // One status request at a time: a slow bridge must not pile up polls or let an older reply land last.
@@ -86,12 +101,14 @@ async function loadStatus() {
   draw()
 }
 
+let openSeq = 0
 async function openItem(id: string) {
   if (!api) return
+  const seq = ++openSeq // a reload replaces the load in flight; its late reply must not move the cursor
   detail = null
   draw()
   const r = await api.item(id)
-  if (screen.kind !== 'item' || screen.id !== id) return
+  if (seq !== openSeq || screen.kind !== 'item' || screen.id !== id) return
   if (r.ok) {
     detail = r.data
     screen = { ...screen, cursor: firstSelectable(detail) }
@@ -105,13 +122,18 @@ async function openItem(id: string) {
 function scheduleNoticeExit() {
   clearTimeout(noticeTimer)
   noticeTimer = setTimeout(() => {
-    if (screen.kind === 'notice') { screen = { kind: 'board', cursor: 0 }; refresh() }
+    if (screen.kind === 'notice') { screen = { kind: 'board', cursor: 0 }; draw(); refresh() }
   }, NOTICE_MS)
 }
 
+let sending = false
 async function handle(ev: Event) {
-  const wasStale = screen.kind === 'board' && (!polling() || statusError != null)
+  if (sending) return // the result must not land on top of another screen the user moved to
+  // Double-tap still exits while the bridge is down.
+  const wasStale = screen.kind === 'board' && (!polling() || (statusError != null && ev !== 'double'))
   lastInput = Date.now()
+  // Never send from a confirm page the glasses did not show.
+  if (screen.kind === 'confirm' && ev === 'click' && shown !== fitBytes(text())) { draw(); return }
   if (wasStale) { await refresh(); return } // first gesture on a frozen board just wakes it
   const r = reduce(screen, ev, { status, detail, now: Date.now() })
   screen = r.screen
@@ -124,34 +146,16 @@ async function handle(ev: Event) {
   if ('answer' in e && api) {
     const { id, ...answer } = e.answer
     const label = detail?.prompt?.options.find(o => o.id === answer.optionId)?.label ?? ''
-    screen = afterAnswer(await api.answer(id, answer), label, itemOf(id)?.title ?? '')
+    const title = itemOf(id)?.title ?? ''
+    clearTimeout(noticeTimer)
+    sending = true
+    const result = await api.answer(id, answer).finally(() => { sending = false })
+    screen = afterAnswer(result, label, title)
     detail = null
     draw()
     scheduleNoticeExit()
   }
 }
-
-const page = new TextContainerProperty({
-  xPosition: 0, yPosition: 0, width: SCREEN_W, height: SCREEN_H,
-  borderWidth: 0, paddingLength: 4,
-  containerID: TEXT_ID, containerName: TEXT_NAME,
-  content: 'Orca Glance', isEventCapture: 1,
-})
-await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [page] }))
-
-bridge.onEvenHubEvent((ev: any) => {
-  const e = eventOf(ev)
-  if (e === 'foreground') { lastInput = Date.now(); refresh(); return }
-  if (e) void handle(e)
-})
-
-// Poll while the board is showing and someone used the glasses recently.
-setInterval(() => {
-  if (screen.kind !== 'board') return
-  if (polling()) refresh()
-  else draw() // keeps the "멈춤 · N분 전 화면" banner current
-}, POLL_MS)
-refresh()
 
 // ---- phone page -----------------------------------------------------------
 const root = document.getElementById('app')!
@@ -161,9 +165,10 @@ const showPhone = () =>
     built: Boolean(built.origin && built.token),
     onSave: async next => {
       settings = next
-      await bridge.setLocalStorage(SETTINGS_KEY, JSON.stringify(next)).catch(() => {})
+      const stored = await bridge.setLocalStorage(SETTINGS_KEY, JSON.stringify(next)).catch(() => false)
       api = next.origin && next.token ? new BridgeApi(next.origin, next.token) : null
       refresh()
+      return stored
     },
     onTest: async next => {
       const r = await new BridgeApi(next.origin, next.token).status()
@@ -173,3 +178,25 @@ const showPhone = () =>
     },
   })
 showPhone()
+
+// ---- glasses page ---------------------------------------------------------
+const page = new TextContainerProperty({
+  xPosition: 0, yPosition: 0, width: SCREEN_W, height: SCREEN_H,
+  borderWidth: 0, paddingLength: 4,
+  containerID: TEXT_ID, containerName: TEXT_NAME,
+  content: 'Orca Glance', isEventCapture: 1,
+})
+await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [page] })).catch(() => {})
+
+bridge.onEvenHubEvent((ev: any) => {
+  const e = eventOf(ev)
+  if (e === 'foreground') { lastInput = Date.now(); refresh(); return }
+  if (e) void handle(e)
+})
+
+// Poll while the board is showing and someone used the glasses recently.
+setInterval(() => {
+  if (screen.kind === 'board' && polling()) refresh()
+  else draw() // retries a refused draw and keeps the "멈춤 · N분 전 화면" banner current
+}, POLL_MS)
+refresh()

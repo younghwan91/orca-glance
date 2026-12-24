@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { boardText, itemText, fullText, confirmText, errorText, boardBanner, sentText, ago, LINE_CELLS, SCREEN_LINES } from '../src/board'
+import { boardText, itemText, fullText, confirmText, errorText, boardBanner, sentText, ago, maxMessageOffset, maxFullOffset, LINE_CELLS, SCREEN_LINES } from '../src/board'
 import { width, MAX_BYTES } from '../src/text'
 import type { Status, ItemDetail } from '../src/api'
 
@@ -162,6 +162,19 @@ describe('screen budget (576×288: 10 lines × 58 cells, upgrade ≤ 1000 bytes)
       expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(MAX_BYTES)
     })
   }
+  it('scrolls to the last line even when the byte limit shortens the page', () => {
+    const rows = [...Array.from({ length: 24 }, () => '─'.repeat(LINE_CELLS)), 'LAST']
+    const item = { ...crowded.items[0], title: '─'.repeat(LINE_CELLS), state: 'working' as const }
+    const text = rows.join('\n')
+    const message = { message: text, prompt: null }
+    const prompt = { message: '', prompt: { ...longDetail.prompt!, text } }
+    const pages = (max: number, at: (o: number) => string) => Array.from({ length: max + 1 }, (_, o) => at(o))
+    for (const p of [pages(maxMessageOffset(message), o => itemText(item, message, o, NOW)), pages(maxFullOffset(prompt), o => fullText(prompt, o))]) {
+      for (const t of p) expect(new TextEncoder().encode(t).length).toBeLessThanOrEqual(MAX_BYTES)
+      expect(p.at(-1)!.split('\n').at(-1)).toBe('LAST')
+      expect(p.slice(0, -1).some(t => t.includes('LAST'))).toBe(false)
+    }
+  })
   it('board and option list use the full height when there is enough to show', () => {
     expect(screens.board.split('\n')).toHaveLength(SCREEN_LINES)
     expect(screens.item.split('\n')).toHaveLength(SCREEN_LINES)

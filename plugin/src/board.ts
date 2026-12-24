@@ -2,7 +2,7 @@
 // agent-written labels stay as they are. Measured in the simulator: a line holds
 // 58 cells (29 Hangul) and the screen shows 10 lines.
 import type { AgentState, ItemDetail, Status, StatusItem } from './api'
-import { clean, truncate, wrap } from './text'
+import { clean, linesThatFit, MAX_BYTES, truncate, wrap } from './text'
 
 /**
  * Icons, all from the glyphs the glasses font draws (RENDERABLE in text.ts):
@@ -127,8 +127,18 @@ function itemHeader(item: StatusItem | undefined, detail: ItemDetail | null, now
 const promptLines = (detail: ItemDetail | null) => (detail?.prompt ? wrap(clean(detail.prompt.text), WRAP_COLS) : [])
 export const messageLines = (detail: ItemDetail | null) => wrap(clean(detail?.message ?? '') || '(메시지 없음)', WRAP_COLS)
 export const hasFullView = (detail: ItemDetail | null) => promptLines(detail).length > PROMPT_LINES
-export const maxMessageOffset = (detail: ItemDetail | null) => Math.max(0, messageLines(detail).length - PAGE)
-export const maxFullOffset = (detail: ItemDetail | null) => Math.max(0, promptLines(detail).length - FULL_PAGE)
+/** Bytes left for a scrolling page after its header (at most 58 one-cell, 3-byte glyphs and a newline). */
+const PAGE_BYTES = MAX_BYTES - LINE_CELLS * 3 - 1
+/** Bytes of the "스와이프로 더" footer line, rounded up. */
+const FOOTER_BYTES = 50
+/** First offset from which the page reaches the last line, by lines and by bytes. */
+function maxOffset(lines: string[], page: number): number {
+  let o = Math.max(0, lines.length - page)
+  while (o < lines.length - 1 && o + linesThatFit(lines, o, page, PAGE_BYTES) < lines.length) o++
+  return o
+}
+export const maxMessageOffset = (detail: ItemDetail | null) => maxOffset(messageLines(detail), PAGE)
+export const maxFullOffset = (detail: ItemDetail | null) => maxOffset(promptLines(detail), FULL_PAGE)
 
 /** Start index of a `size` window over `n` entries that keeps `cursor` visible. */
 const windowStart = (cursor: number, n: number, size: number) =>
@@ -141,8 +151,9 @@ export function itemText(item: StatusItem | undefined, detail: ItemDetail | null
   const p = detail.prompt
   if (!p) {
     const lines = messageLines(detail)
-    const more = cursor + PAGE < lines.length
-    const page = lines.slice(cursor, cursor + (more ? PAGE - 1 : PAGE))
+    const more = cursor + linesThatFit(lines, cursor, PAGE, PAGE_BYTES) < lines.length
+    const size = more ? linesThatFit(lines, cursor, PAGE - 1, PAGE_BYTES - FOOTER_BYTES) : lines.length
+    const page = lines.slice(cursor, cursor + size)
     return [head, ...page, ...(more ? [`${' '.repeat(22)}${ICON.more} 스와이프로 더`] : [])].join('\n')
   }
   const all = promptLines(detail)
@@ -157,7 +168,7 @@ export function itemText(item: StatusItem | undefined, detail: ItemDetail | null
 
 export function fullText(detail: ItemDetail | null, offset: number): string {
   const lines = promptLines(detail)
-  const last = Math.min(offset + FULL_PAGE, lines.length)
+  const last = offset + linesThatFit(lines, offset, FULL_PAGE, PAGE_BYTES)
   return [`${FULL_VIEW} (${offset + 1}–${last}/${lines.length})`, ...lines.slice(offset, last)].join('\n')
 }
 
@@ -172,6 +183,8 @@ export const sentText = (label: string, title: string) => `${ICON.sent} 보냄 �
 export function errorText(error: string): string {
   switch (error) {
     case 'orca_unavailable': return '호스트의 Orca가 꺼져 있어요'
+    case 'orca_error': return 'Orca 응답이 이상해요 — 브리지 로그 확인'
+    case 'bad_reply': return '브리지가 아닌 곳이 답했어요 — 주소 확인'
     case 'network': return '브리지에 못 닿았어요 — 폰 Tailscale 확인'
     case 'unauthorized': return '연결이 풀렸어요 — 폰에서 다시 연결'
     case 'not_configured': return '폰의 Even 앱 → Orca Glance에서 연결하세요'

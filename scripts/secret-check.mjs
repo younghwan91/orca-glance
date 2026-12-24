@@ -22,8 +22,8 @@ export function findSecrets(file, text) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { encoding: 'utf8' })
-    .split('\n').filter(f => f && !SKIP.has(f.split('/').pop()))
+  const files = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], { encoding: 'utf8' })
+    .split('\0').filter(f => f && !SKIP.has(f.split('/').pop()))
   const hits = files.flatMap(f => {
     let text
     try { text = readFileSync(f, 'utf8') } catch { return [] }

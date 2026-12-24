@@ -14,7 +14,8 @@ export type PhoneProps = {
   settings: Settings
   /** True when `pack` built the connection in: the fields are tucked away. */
   built: boolean
-  onSave: (s: Settings) => Promise<void>
+  /** Resolves to false when the phone could not store the settings. */
+  onSave: (s: Settings) => Promise<boolean>
   /** Returns a line describing the connection result. */
   onTest: (s: Settings) => Promise<string>
 }
@@ -51,8 +52,7 @@ export function renderPhone(root: HTMLElement, p: PhoneProps): void {
 
   form.onsubmit = async e => {
     e.preventDefault()
-    await p.onSave(current())
-    msg.textContent = '저장했어요'
+    msg.textContent = (await p.onSave(current())) ? '저장했어요' : '저장하지 못했어요 — 앱을 다시 열면 사라져요'
     await test(current())
   }
   form.append(el('label', '브리지 주소'), origin, el('label', '토큰'), token, save, msg)

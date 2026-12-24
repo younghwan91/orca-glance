@@ -7,7 +7,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-export type OrcaErrorCode = 'unavailable' | 'timeout' | 'rpc'
+/** `no_reply`: the connection dropped after the request was written, so Orca may have acted on it. */
+export type OrcaErrorCode = 'unavailable' | 'no_reply' | 'timeout' | 'rpc'
 
 export class OrcaError extends Error {
   constructor(public code: OrcaErrorCode, message: string, public orcaCode?: string) {
@@ -53,6 +54,7 @@ export class OrcaRpc {
       sock.setEncoding('utf8') // decode across chunk boundaries, not per chunk
       let buf = ''
       let settled = false
+      let written = false
       const finish = (fn: () => void) => {
         if (settled) return
         settled = true
@@ -61,8 +63,9 @@ export class OrcaRpc {
         fn()
       }
       const timer = setTimeout(() => finish(() => reject(new OrcaError('timeout', `${method} timed out`))), this.timeoutMs)
-      sock.on('error', () => finish(() => reject(new OrcaError('unavailable', 'Orca socket unreachable'))))
-      sock.on('connect', () => sock.write(JSON.stringify({ id, authToken: rt.authToken, method, params }) + '\n'))
+      const dropped = (message: string) => finish(() => reject(new OrcaError(written ? 'no_reply' : 'unavailable', message)))
+      sock.on('error', () => dropped('Orca socket unreachable'))
+      sock.on('connect', () => { written = true; sock.write(JSON.stringify({ id, authToken: rt.authToken, method, params }) + '\n') })
       sock.on('data', chunk => {
         buf += chunk
         let i
@@ -76,7 +79,7 @@ export class OrcaRpc {
           else finish(() => reject(new OrcaError('rpc', msg.error?.message ?? 'Orca error', msg.error?.code)))
         }
       })
-      sock.on('close', () => finish(() => reject(new OrcaError('unavailable', 'Orca closed the connection'))))
+      sock.on('close', () => dropped('Orca closed the connection'))
     })
   }
 }

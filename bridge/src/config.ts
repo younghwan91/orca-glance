@@ -14,10 +14,14 @@ export function loadConfig(path = defaultConfigPath()): Config & { created: bool
   if (existsSync(path)) {
     const raw = JSON.parse(readFileSync(path, 'utf8'))
     if (typeof raw.token !== 'string' || raw.token.length < 32) throw new Error(`config ${path}: token missing or too short`)
+    // Ignoring a mistyped list would silently allow every origin.
+    if (raw.allowedOrigins !== undefined && !(Array.isArray(raw.allowedOrigins) && raw.allowedOrigins.every((o: unknown) => typeof o === 'string'))) {
+      throw new Error(`config ${path}: allowedOrigins must be a list of strings`)
+    }
     return {
       token: raw.token,
       port: Number(raw.port) || DEFAULT_PORT,
-      allowedOrigins: Array.isArray(raw.allowedOrigins) ? raw.allowedOrigins.filter((o: unknown) => typeof o === 'string') : [],
+      allowedOrigins: raw.allowedOrigins ?? [],
       created: false,
     }
   }

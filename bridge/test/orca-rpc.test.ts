@@ -23,6 +23,7 @@ function fakeOrca(dir: string, token: string, handler: Handler, name = 'o.sock')
         seen.push(req)
         const w: any = (o: unknown) => sock.write(JSON.stringify(o) + '\n')
         w.raw = (b: Buffer) => sock.write(b)
+        w.end = () => sock.end()
         handler(req, w)
       }
     })
@@ -78,6 +79,14 @@ describe('OrcaRpc.call', () => {
     writeFileSync(join(d, 'orca-runtime.json'), JSON.stringify({ transports: [{ kind: 'unix', endpoint: join(d, 'gone.sock') }], authToken: 't' }))
     await expect(new OrcaRpc({ dir: d }).call('x')).rejects.toBeInstanceOf(OrcaError)
     await expect(new OrcaRpc({ dir: d }).call('x')).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('a connection dropped after the request was sent is no_reply, not unavailable', async () => {
+    const d = tmp()
+    const f = fakeOrca(d, 'tok', (_req, w) => (w as any).end())
+    await f.ready
+    await expect(new OrcaRpc({ dir: d }).call('x')).rejects.toMatchObject({ code: 'no_reply' })
+    expect(f.seen).toHaveLength(1)
   })
 
   it('maps a missing runtime file to unavailable', async () => {
