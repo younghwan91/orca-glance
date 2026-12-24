@@ -24,7 +24,7 @@ if (i > 0) {
   const id = process.argv[i + 1]
   const it = await api(`/items/${encodeURIComponent(id)}`)
   const p = it.body.prompt
-  if (!p || p.readOnly) fail(`no answerable prompt on ${id}: ${JSON.stringify(it.body).slice(0, 200)}`)
+  if (!p || p.kind !== 'question' || p.readOnly) fail(`no answerable question on ${id}: ${JSON.stringify(it.body).slice(0, 200)}`)
   const opt = p.options.find(o => !o.phoneOnly)
   const a = await api(`/items/${encodeURIComponent(id)}/answer`, { method: 'POST', body: JSON.stringify({ itemId: p.itemId, revision: p.revision, optionId: opt.id }) })
   if (a.status !== 200) fail(`answer ${a.status} ${JSON.stringify(a.body)}`)

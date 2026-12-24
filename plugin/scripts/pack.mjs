@@ -3,7 +3,7 @@
 // The bridge token from ~/.config/orca-glance/config.json is built in, so the
 // .ehpk is yours alone: don't share it. Rebuild after rotating the token.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { manifestFor, buildEnv } from './manifest.mjs'
@@ -16,8 +16,16 @@ const configPath = arg('--config') ?? process.env.ORCA_GLANCE_CONFIG
 
 const env = buildEnv(origin, readFileSync(configPath, 'utf8'))
 const app = JSON.parse(readFileSync('app.json', 'utf8'))
-const manifest = join(mkdtempSync(join(tmpdir(), 'orca-glance-')), 'app.json')
-writeFileSync(manifest, JSON.stringify(manifestFor(app, origin), null, 2))
-execFileSync('npm', ['run', 'build'], { stdio: 'inherit', env: { ...process.env, ...env } })
-execFileSync('npx', ['evenhub', 'pack', manifest, 'dist', '-o', 'orca-glance.ehpk'], { stdio: 'inherit' })
+// The build holds the token, so it goes to a private temp folder that is removed: only the .ehpk keeps it.
+const work = mkdtempSync(join(tmpdir(), 'orca-glance-'))
+try {
+  const manifest = join(work, 'app.json')
+  const out = join(work, 'dist')
+  writeFileSync(manifest, JSON.stringify(manifestFor(app, origin), null, 2))
+  execFileSync('npm', ['run', 'build', '--', '--outDir', out], { stdio: 'inherit', env: { ...process.env, ...env } })
+  execFileSync('npx', ['evenhub', 'pack', manifest, out, '-o', 'orca-glance.ehpk'], { stdio: 'inherit' })
+  chmodSync('orca-glance.ehpk', 0o600)
+} finally {
+  rmSync(work, { recursive: true, force: true })
+}
 console.log('wrote orca-glance.ehpk (bridge token built in: keep it to yourself)')

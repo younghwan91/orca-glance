@@ -101,3 +101,11 @@ describe('lastMessage', () => {
     expect(lastMessage(approval)).toBe('I will deploy now.')
   })
 })
+
+describe('multi-select', () => {
+  it('a single question that takes several answers is read-only', () => {
+    const history = { page: { fence: 1, items: [{ itemId: 'q', revision: 1, body: { kind: 'question', question: '', options: [], resolution: { state: 'pending' },
+      questions: [{ id: 'a', question: 'Pick some', multiSelect: true, options: [{ id: '1', label: 'One' }] }] } }] } }
+    expect(pendingPrompt(history)).toMatchObject({ readOnly: true, options: [], text: 'Pick some' })
+  })
+})

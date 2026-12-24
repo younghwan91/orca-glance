@@ -91,13 +91,30 @@ export function linesThatFit(lines: string[], offset: number, maxLines: number, 
 /** Non-ASCII glyphs the glasses font draws (checked in the simulator). App copy uses only these. */
 export const RENDERABLE = new Set([...'•·…—–▲△▼▽▶◀◆◇■□●○◎★☆→←↑↓①②③④⑤⑥⑦⑧⑨⑴⑵※§¶†‡°±×÷♪♥♣♠│─┌┐└┘├┤┬┴┼█░▒▓'])
 
-/** Removes emoji and pictographs the glasses font cannot draw (they show as boxes or blanks). */
-export function clean(s: string): string {
+/** Emoji and pictographs the glasses font cannot draw, and control or invisible characters. */
+function undrawable(ch: string): boolean {
+  const cp = ch.codePointAt(0) ?? 0
+  if (ch === '\n' || RENDERABLE.has(ch)) return false
+  return cp >= 0x1f000 || (cp >= 0x2300 && cp <= 0x23ff) || (cp >= 0x2600 && cp <= 0x27bf) || cp === 0xfe0f || /[\p{Cc}\p{Cf}]/u.test(ch)
+}
+
+const tidy = (s: string) => s.replace(/ {2,}/g, ' ').trim()
+
+/** Removes what the glasses font cannot draw (it shows as boxes or blanks). For titles and messages. */
+export const clean = (s: string) => tidy([...s.replace(/\t/g, ' ')].filter(ch => !undrawable(ch)).join(''))
+
+/**
+ * Like clean, but each removed run shows as □. For prompts and answers: the user approves what
+ * they read, so `install🙂.sh` must not look like `install.sh`.
+ */
+export function cleanMarked(s: string): string {
   let out = ''
-  for (const ch of s) {
-    const cp = ch.codePointAt(0) ?? 0
-    const pictograph = cp >= 0x1f000 || (cp >= 0x2300 && cp <= 0x23ff) || (cp >= 0x2600 && cp <= 0x27bf) || cp === 0xfe0f || cp === 0x200d
-    if (!pictograph || RENDERABLE.has(ch)) out += ch
+  let hidden = false
+  for (const ch of s.replace(/\t/g, ' ')) {
+    const h = undrawable(ch)
+    if (!h) out += ch
+    else if (!hidden) out += '□'
+    hidden = h
   }
-  return out.replace(/ {2,}/g, ' ').trim()
+  return tidy(out)
 }

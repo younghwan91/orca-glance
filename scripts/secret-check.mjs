@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url'
 const PLACEHOLDER = /YOUR-HOST\.YOUR-TAILNET\.ts\.net/gi
 const PATTERNS = [
   /[a-z0-9-]+\.[a-z0-9-]+\.ts\.net/i, // tailnet hostnames
-  /\b[0-9a-f]{64}\b/, // bearer-token-like hex
+  /\btail[0-9a-f]{4,}\.ts\.net/i, // default tailnet name without a host
+  /(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/, // bearer-token-like hex, also after _
   /\b100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/, // tailnet IPs (100.64/10)
+  /\bfd7a:115c:a1e0:/i, // tailnet IPv6
   /\b(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/, // RFC1918
 ]
 const SKIP = new Set(['package-lock.json'])
