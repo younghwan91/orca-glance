@@ -34,9 +34,9 @@ let statusError: string | null = api ? null : 'not_configured'
 let detail: ItemDetail | null = null
 let lastInput = Date.now()
 let lastOkAt: number | null = null
-/** The user left the plugin: nobody sees the glasses page, so neither poll nor draw until they are back. */
+/** The user left the plugin: stop polling until they are back. The board says it is paused, in case it still shows. */
 let hidden = false
-const polling = () => Date.now() - lastInput < IDLE_MS
+const polling = () => !hidden && Date.now() - lastInput < IDLE_MS
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
 const itemOf = (id: string) => status?.items.find(i => i.id === id)
@@ -60,13 +60,14 @@ function text(): string {
   }
 }
 
-/** What the glasses last accepted. A refused draw leaves it alone, so the next draw tries again. */
+/** What the glasses last accepted; empty while a draw is unanswered or after it failed, as either page may be showing. */
 let shown = ''
 let drawing = false
 async function draw() {
   if (drawing) return // the running loop picks up the newest text
   drawing = true
   for (let content = fitBytes(text()); content !== shown; content = fitBytes(text())) {
+    shown = ''
     if (!(await upgrade(content))) break
     shown = content
     // The tap guard counts from when the user can see the page.
@@ -132,11 +133,10 @@ function scheduleNoticeExit() {
 
 let sending = false
 async function handle(ev: Event) {
-  const wasHidden = hidden
-  hidden = false
   if (sending) return // the result must not land on top of another screen the user moved to
   // Double-tap still exits while the bridge is down.
-  const wasStale = screen.kind === 'board' && (wasHidden || !polling() || (statusError != null && ev !== 'double'))
+  const wasStale = screen.kind === 'board' && (!polling() || (statusError != null && ev !== 'double'))
+  hidden = false
   lastInput = Date.now()
   // Never send from a confirm page the glasses did not show.
   if (screen.kind === 'confirm' && ev === 'click' && shown !== fitBytes(text())) { draw(); return }
@@ -174,6 +174,7 @@ const showPhone = () =>
     onSave: async next => {
       const stored = await bridge.setLocalStorage(SETTINGS_KEY, JSON.stringify(next)).catch(() => false)
       api = next.origin && next.token ? new BridgeApi(next.origin, next.token) : null
+      hidden = false
       lastInput = Date.now()
       refreshing = null // do not wait for the old bridge
       refresh()
@@ -199,14 +200,13 @@ await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ contain
 
 bridge.onEvenHubEvent((ev: any) => {
   const e = eventOf(ev)
-  if (e === 'hidden') { hidden = true; return }
+  if (e === 'hidden') { hidden = true; draw(); return }
   if (e === 'foreground') { hidden = false; lastInput = Date.now(); refresh(); return }
   if (e) void handle(e)
 })
 
 // Poll while the board is showing and someone used the glasses recently.
 setInterval(() => {
-  if (hidden) return
   if (screen.kind === 'board' && polling()) refresh()
   else draw() // retries a refused draw and keeps the "멈춤 · N분 전 화면" banner current
 }, POLL_MS)

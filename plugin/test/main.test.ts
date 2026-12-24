@@ -7,10 +7,10 @@ import type { PhoneProps } from '../src/phone'
 
 const phone = vi.hoisted(() => ({ props: null as PhoneProps | null }))
 const even = vi.hoisted(() => ({
-  shown: '', frames: [] as string[], exits: 0, accept: true, emit: (_: unknown) => {},
+  shown: '', frames: [] as string[], exits: 0, accept: true, ackMs: 0, emit: (_: unknown) => {},
   getLocalStorage: async () => JSON.stringify({ origin: 'https://h.example', token: 't' }),
   setLocalStorage: async () => true,
-  textContainerUpgrade: async (u: { content?: string }) => { if (even.accept) { even.shown = u.content ?? ''; even.frames.push(even.shown) } return even.accept },
+  textContainerUpgrade: async (u: { content?: string }) => { if (even.accept) { even.shown = u.content ?? ''; even.frames.push(even.shown) } if (even.ackMs) await new Promise(r => setTimeout(r, even.ackMs)); return even.accept },
   createStartUpPageContainer: async () => 0,
   shutDownPageContainer: async () => { even.exits++; return true },
   onEvenHubEvent: (f: (e: unknown) => void) => { even.emit = f },
@@ -48,6 +48,7 @@ beforeEach(async () => {
   auto = answerGets
   even.exits = 0
   even.accept = true
+  even.ackMs = 0
   vi.stubGlobal('document', { getElementById: () => ({}) })
   vi.stubGlobal('fetch', (url: string, init: any) => new Promise((resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(new Error('aborted')))
@@ -161,13 +162,38 @@ describe('main', () => {
     expect(even.frames[0]).toContain('불러오는 중')
   })
 
-  it('stops polling and drawing while the plugin is not in front', async () => {
+  it('after a cancel, sends only once the confirm page has been drawn again', async () => {
+    await openConfirm()
+    even.ackMs = 1500
+    even.frames = []
+    await doubleTap() // the item page shows at once, its acknowledgement is late
+    await tap()
+    await wait(500)
+    await tap()
+    expect(even.frames).toHaveLength(1)
+    expect(posts()).toHaveLength(0)
+    await wait(3000)
+    expect(even.shown).toContain('이렇게 보낼까요?')
+  })
+
+  it('goes back to the right page after a draw whose acknowledgement came too late', async () => {
+    even.ackMs = 3500
+    await tap()
+    await wait(3100)
+    even.ackMs = 0
+    expect(even.shown).toContain('승인 요청')
+    await doubleTap()
+    expect(even.shown).toContain('응답 필요 2')
+  })
+
+  it('stops polling and says so while the plugin is not in front', async () => {
     await gesture(T.FOREGROUND_EXIT_EVENT)
     reqs = []
     even.frames = []
     await wait(10 * 60_000)
     expect(reqs).toHaveLength(0)
-    expect(even.frames).toHaveLength(0)
+    expect(even.shown).toContain('멈춤')
+    expect(even.frames.length).toBeLessThanOrEqual(11) // the minute counter only
     await gesture(T.FOREGROUND_ENTER_EVENT)
     expect(reqs).toHaveLength(1)
     await wait(3000)
@@ -176,6 +202,7 @@ describe('main', () => {
 
   it('a gesture after leaving only refreshes the old board, then polling goes on', async () => {
     await gesture(T.FOREGROUND_EXIT_EVENT)
+    expect(even.shown).toContain('멈춤')
     reqs = []
     await tap()
     expect(even.shown).toContain('응답 필요 2')
