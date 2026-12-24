@@ -33,7 +33,7 @@ G2 glasses ⇄ Even app (phone) ── HTTPS in your tailnet ──▶ bridge �
 
 ## Quick start
 
-Requires Node 22 or newer, Orca running on a Linux or macOS host, Tailscale on the host and phone, and a G2 with Developer Mode enabled in the Even app.
+Requires Node 22.13 or newer, Orca running on a Linux or macOS host, Tailscale on the host and phone, and a G2 with Developer Mode enabled in the Even app.
 
 ```bash
 git clone https://github.com/younghwan91/orca-glance && cd orca-glance

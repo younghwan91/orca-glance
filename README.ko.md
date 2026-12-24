@@ -33,7 +33,7 @@ G2 안경 ⇄ Even 앱(폰) ── 내 tailnet 안의 HTTPS ──▶ 브리지 
 
 ## 시작하기
 
-Node 22 이상, Linux나 macOS 호스트에서 실행 중인 Orca, 호스트와 폰의 Tailscale, 그리고 Even 앱에서 개발자 모드를 켠 G2 안경이 필요합니다.
+Node 22.13 이상, Linux나 macOS 호스트에서 실행 중인 Orca, 호스트와 폰의 Tailscale, 그리고 Even 앱에서 개발자 모드를 켠 G2 안경이 필요합니다.
 
 ```bash
 git clone https://github.com/younghwan91/orca-glance && cd orca-glance
