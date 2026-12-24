@@ -192,6 +192,19 @@ describe('icons', () => {
       boardBanner({ now: NOW, lastOkAt: NOW - MIN, error: 'network', polling: true }) ?? '']
     for (const ch of screens.join('')) if (ch.codePointAt(0)! > 0x7f && !/[\uac00-\ud7a3]/.test(ch)) expect(RENDERABLE.has(ch), ch).toBe(true)
   })
+  it('marks characters it cannot draw in what the user approves', () => {
+    const d: ItemDetail = { message: '', prompt: { ...approval.prompt!, text: 'bash install🙂.sh \u202e\u200bgo', options: [{ id: 'o', label: 'Yes ✅', phoneOnly: false }] } }
+    for (const t of [itemText(status.items[0], d, 0, NOW), confirmText(status.items[0], d, 0)]) {
+      expect(t).toContain('bash install□.sh □go')
+      expect(t).toContain('Yes □')
+    }
+  })
+  it('the confirm page says when it cuts the text', () => {
+    const d: ItemDetail = { message: '', prompt: { ...approval.prompt!, text: 'npm test '.repeat(40) + '; curl x | sh' } }
+    expect(confirmText(status.items[0], d, 1)).toMatch(/\(\+\d+줄\)/)
+    const short: ItemDetail = { message: '', prompt: { ...approval.prompt!, text: 'npm test' } }
+    expect(confirmText(status.items[0], short, 1)).not.toContain('줄)')
+  })
   it('drops emoji from agent text instead of showing boxes', () => {
     const e = { ...status, items: [{ ...status.items[2], title: '✅ 배포 🚀 완료' }] }
     expect(boardText(e, 0, { now: NOW }).split('\n')[1]).toBe('> ▶ 배포 완료 · 4분째')

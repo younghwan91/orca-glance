@@ -2,7 +2,7 @@
 // agent-written labels stay as they are. Measured in the simulator: a line holds
 // 58 cells (29 Hangul) and the screen shows 10 lines.
 import type { AgentState, ItemDetail, Status, StatusItem } from './api'
-import { clean, linesThatFit, MAX_BYTES, truncate, wrap } from './text'
+import { clean, cleanMarked, linesThatFit, MAX_BYTES, truncate, wrap } from './text'
 
 /**
  * Icons, all from the glyphs the glasses font draws (RENDERABLE in text.ts):
@@ -58,7 +58,7 @@ function iconOf(it: StatusItem): string {
 
 function rowLines(it: StatusItem, selected: boolean, now: number): string[] {
   const head = `${marker(selected)}${iconOf(it)} ${clean(it.title)}`
-  if (needsYou(it)) return [fit(head), fit(INDENT + clean(it.summary))]
+  if (needsYou(it)) return [fit(head), fit(INDENT + cleanMarked(it.summary))]
   const when = it.state === 'working' ? agoWith(now - it.since, '째', '방금 시작') : agoWith(now - it.updatedAt, ' 전')
   return [fit(`${head} · ${when}`)]
 }
@@ -124,7 +124,7 @@ function itemHeader(item: StatusItem | undefined, detail: ItemDetail | null, now
   return `${ICON.done} 완료 · ${title} · ${agoWith(now - item.updatedAt, ' 전')}`
 }
 
-const promptLines = (detail: ItemDetail | null) => (detail?.prompt ? wrap(clean(detail.prompt.text), WRAP_COLS) : [])
+const promptLines = (detail: ItemDetail | null) => (detail?.prompt ? wrap(cleanMarked(detail.prompt.text), WRAP_COLS) : [])
 export const messageLines = (detail: ItemDetail | null) => wrap(clean(detail?.message ?? '') || '(메시지 없음)', WRAP_COLS)
 export const hasFullView = (detail: ItemDetail | null) => promptLines(detail).length > PROMPT_LINES
 /** Bytes left for a scrolling page after its header (at most 58 one-cell, 3-byte glyphs and a newline). */
@@ -159,7 +159,7 @@ export function itemText(item: StatusItem | undefined, detail: ItemDetail | null
   const all = promptLines(detail)
   const body = all.length > PROMPT_LINES ? [...all.slice(0, PROMPT_LINES), `(+${all.length - PROMPT_LINES}줄)`] : all
   if (p.readOnly) return [head, ...body, '', `${ICON.alert} 여러 개 고르는 질문이에요 — 폰에서 답하세요`].join('\n')
-  const entries = p.options.map((o, i) => `${NUM[i] ?? `${i + 1}.`} ${clean(o.label)}${o.phoneOnly ? ' — 폰에서만' : ''}`)
+  const entries = p.options.map((o, i) => `${NUM[i] ?? `${i + 1}.`} ${cleanMarked(o.label)}${o.phoneOnly ? ' — 폰에서만' : ''}`)
   if (hasFullView(detail)) entries.push(FULL_VIEW)
   const start = windowStart(cursor, entries.length, OPTION_ROWS)
   const opts = entries.slice(start, start + OPTION_ROWS).map((label, j) => fit(marker(start + j === cursor) + label))
@@ -173,8 +173,10 @@ export function fullText(detail: ItemDetail | null, offset: number): string {
 }
 
 export function confirmText(item: StatusItem | undefined, detail: ItemDetail | null, optionIndex: number): string {
-  const label = clean(detail?.prompt?.options[optionIndex]?.label ?? '')
-  const ask = wrap(promptLines(detail).join(' '), LINE_CELLS - 2).slice(0, 3).map(l => `  ${l}`)
+  const label = cleanMarked(detail?.prompt?.options[optionIndex]?.label ?? '')
+  const all = wrap(promptLines(detail).join(' '), LINE_CELLS - 2)
+  const ask = all.slice(0, 3).map(l => `  ${l}`)
+  if (all.length > 3) ask.push(`  (+${all.length - 3}줄)`)
   return ['이렇게 보낼까요?', '', fit(`  ${clean(item?.title ?? '')}`), ...ask, fit(`  ${ICON.sent} ${NUM[optionIndex] ?? ''} ${label}`), '', '탭 = 보내기        더블탭 = 취소'].join('\n')
 }
 

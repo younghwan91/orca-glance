@@ -17,7 +17,7 @@ test('scans files with non-ASCII names', () => {
 })
 
 test('flags tailnet hostnames', () => {
-  const hits = findSecrets('a.txt', 'url = https://simnode.' + 'tail1234ab.ts.net/status\n')
+  const hits = findSecrets('a.txt', 'url = https://simnode.' + 'tail' + '1234ab.ts.net/status\n')
   assert.equal(hits.length, 1)
   assert.match(hits[0], /a\.txt:1/)
 })
@@ -30,6 +30,13 @@ test('flags 64-hex tokens', () => {
 
 test('allows the placeholder origin', () => {
   assert.deepEqual(findSecrets('c.txt', 'https://YOUR-HOST.YOUR-TAILNET.ts.net'), [])
+})
+
+test('flags a bare tailnet name, tailnet IPv6 and a token after an underscore', () => {
+  assert.equal(findSecrets('j.txt', 'tailnet: tail' + '12ab34.ts.net').length, 1)
+  assert.equal(findSecrets('k.txt', 'http://[fd7a:115c:' + 'a1e0::1]:5174').length, 1)
+  assert.equal(findSecrets('l.txt', 'token_' + 'ab'.repeat(32)).length, 1)
+  assert.deepEqual(findSecrets('m.txt', 'ab'.repeat(64)), []) // a 128-hex digest is not a token
 })
 
 test('flags word-style tailnet names', () => {
