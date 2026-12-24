@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, statSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { statSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from './tmp.js'
 import { createServer } from '../src/server.js'
 import { loadConfig, type Config } from '../src/config.js'
 import { OrcaError, payloadFingerprint } from '../src/orca-rpc.js'
@@ -245,20 +245,25 @@ describe('CORS', () => {
 })
 
 describe('loadConfig', () => {
+  it('does not quote a broken config: the text may hold the token', () => {
+    const p = join(tempDir(), 'config.json')
+    writeFileSync(p, `{ "token": "${'k'.repeat(40)}, "port": 1 }`)
+    expect(() => loadConfig(p)).toThrow(`config ${p}: not readable as JSON`)
+  })
   it('refuses a missing or short token', () => {
-    const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'config.json')
+    const p = join(tempDir(), 'config.json')
     for (const cfg of [{}, { token: 'x'.repeat(31) }]) {
       writeFileSync(p, JSON.stringify(cfg))
       expect(() => loadConfig(p)).toThrow(/token/)
     }
   })
   it('refuses a mistyped allowedOrigins instead of allowing every origin', () => {
-    const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'config.json')
+    const p = join(tempDir(), 'config.json')
     writeFileSync(p, JSON.stringify({ token: 'x'.repeat(40), allowedOrigins: 'https://ok.example' }))
     expect(() => loadConfig(p)).toThrow(/allowedOrigins/)
   })
   it('creates a 0600 config with a random 64-hex token on first run', () => {
-    const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'sub', 'config.json')
+    const p = join(tempDir(), 'sub', 'config.json')
     const c = loadConfig(p)
     expect(c.token).toMatch(/^[0-9a-f]{64}$/)
     expect(c.port).toBe(8765)

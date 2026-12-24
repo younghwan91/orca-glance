@@ -1,10 +1,10 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { createServer, type Server } from 'node:net'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir as tmp } from './tmp.js'
 import { createHash } from 'node:crypto'
-import { OrcaRpc, OrcaError, readRuntime, payloadFingerprint, makeEnvelope } from '../src/orca-rpc.js'
+import { OrcaRpc, OrcaError, readRuntime, runtimeDirs, payloadFingerprint, makeEnvelope } from '../src/orca-rpc.js'
 
 type Handler = (req: any, write: (o: unknown) => void) => void
 const servers: Server[] = []
@@ -35,13 +35,29 @@ function fakeOrca(dir: string, token: string, handler: Handler, name = 'o.sock')
   }))
   return { seen, ready: new Promise(r => srv.on('listening', r)) }
 }
-const tmp = () => mkdtempSync(join(tmpdir(), 'og-'))
 
 describe('readRuntime', () => {
   it('picks the unix transport and token', () => {
     const d = tmp()
     writeFileSync(join(d, 'orca-runtime.json'), JSON.stringify({ transports: [{ kind: 'unix', endpoint: '/x.sock' }], authToken: 't' }))
     expect(readRuntime(d)).toEqual({ socketPath: '/x.sock', authToken: 't' })
+  })
+})
+
+describe('runtimeDirs', () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+  it('looks in the daemon folder, then in the desktop app profile', () => {
+    vi.stubEnv('ORCA_USER_DATA_PATH', '')
+    vi.stubEnv('XDG_CONFIG_HOME', '')
+    expect(runtimeDirs('linux', '/h')).toEqual(['/h/.orca', '/h/.config/orca'])
+    expect(runtimeDirs('darwin', '/h')).toEqual(['/h/.orca', '/h/Library/Application Support/orca'])
+    vi.stubEnv('ORCA_USER_DATA_PATH', '/x')
+    expect(runtimeDirs('linux', '/h')).toEqual(['/x'])
+  })
+  it('reads the first folder that has a runtime file', () => {
+    const d = tmp()
+    writeFileSync(join(d, 'orca-runtime.json'), JSON.stringify({ transports: [{ kind: 'unix', endpoint: '/y.sock' }], authToken: 't' }))
+    expect(readRuntime([join(d, 'missing'), d]).socketPath).toBe('/y.sock')
   })
 })
 

@@ -1,8 +1,8 @@
 import http from 'node:http'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { tempDir } from './tmp.js'
 
 const tty = process.stdout.isTTY
 let path: string
@@ -11,8 +11,11 @@ const log = vi.fn()
 
 beforeEach(() => {
   vi.resetModules()
-  path = join(mkdtempSync(join(tmpdir(), 'ogm-')), 'config.json')
+  const dir = tempDir()
+  path = join(dir, 'config.json')
   vi.stubEnv('ORCA_GLANCE_CONFIG', path)
+  vi.stubEnv('ORCA_USER_DATA_PATH', dir)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   // Never opens the real port: a live bridge may be using it.
   listen.mockReset()
   log.mockReset()

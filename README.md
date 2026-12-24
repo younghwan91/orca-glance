@@ -33,7 +33,7 @@ G2 glasses ⇄ Even app (phone) ── HTTPS in your tailnet ──▶ bridge �
 
 ## Quick start
 
-Requires Node 22, Orca running on the host, Tailscale on the host and phone, and a G2 with Developer Mode enabled in the Even app.
+Requires Node 22 or newer, Orca running on a Linux or macOS host, Tailscale on the host and phone, and a G2 with Developer Mode enabled in the Even app.
 
 ```bash
 git clone https://github.com/younghwan91/orca-glance && cd orca-glance
@@ -49,7 +49,9 @@ tailscale serve --bg 8765           # -> https://YOUR-HOST.YOUR-TAILNET.ts.net
 npm run pack -w plugin -- --origin https://YOUR-HOST.YOUR-TAILNET.ts.net
 ```
 
-Install `plugin/orca-glance.ehpk` in Developer Mode — it connects automatically with no typing on the phone. Open **연결 설정 바꾸기** on the phone page only if you change the bridge later or use the dev server (`npm run dev -w plugin` + `npx evenhub qr --url http://<host-tailnet-ip>:5174`, which never embeds the token). For a persistent `systemd` setup, see [bridge/README.md](bridge/README.md).
+Upload `plugin/orca-glance.ehpk` as a private build in the [Even Hub portal](https://hub.evenrealities.com/docs/test/private-testing), then install it in the Even app under **Me → Apps → Private builds**. It connects with no typing on the phone. The file holds your bridge token, so the upload hands the token to Even; it opens the bridge only from inside your tailnet.
+
+Before the first upload, change `package_id` in `plugin/app.json` to one of your own; raise `version` there for each later upload. A new bridge address needs a new package, because the app blocks every address that was not packed in. Open **연결 설정 바꾸기** on the phone page only for a new token or for the dev server (`npm run dev -w plugin` + `npx evenhub qr --url http://<host-tailnet-ip>:5174`, which never embeds the token). For a persistent `systemd` setup, see [bridge/README.md](bridge/README.md).
 
 ## On the glasses
 

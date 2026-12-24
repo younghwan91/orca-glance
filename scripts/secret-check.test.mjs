@@ -1,14 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findSecrets } from './secret-check.mjs'
 
-test('scans files with non-ASCII names', () => {
+test('scans files with non-ASCII names', t => {
   const dir = mkdtempSync(join(tmpdir(), 'og-secret-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
   execFileSync('git', ['init', '-q', dir])
   writeFileSync(join(dir, '메모.md'), 'https://box.' + 'cat-fish.ts.net\n')
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./secret-check.mjs', import.meta.url))], { cwd: dir, encoding: 'utf8' })

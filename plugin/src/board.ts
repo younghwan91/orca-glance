@@ -104,7 +104,7 @@ export function boardBanner(s: { now: number; lastOkAt: number | null; error: st
   if (s.lastOkAt == null) return null
   const age = agoWith(s.now - s.lastOkAt, ' 전')
   if (s.error) {
-    const hint = s.error === 'network' ? '폰 Tailscale 확인'
+    const hint = s.error === 'network' || s.error === 'http_502' ? '폰 Tailscale·브리지 확인'
       : s.error === 'orca_unavailable' ? '호스트의 Orca 확인'
       : s.error === 'unauthorized' ? '폰에서 다시 연결'
       : errorText(s.error)
@@ -190,7 +190,8 @@ export function errorText(error: string): string {
     case 'orca_unavailable': return '호스트의 Orca가 꺼져 있어요'
     case 'orca_error': return 'Orca 응답이 이상해요 — 브리지 로그 확인'
     case 'bad_reply': return '브리지가 아닌 곳이 답했어요 — 주소 확인'
-    case 'network': return '브리지에 못 닿았어요 — 폰 Tailscale 확인'
+    case 'http_502': // tailscale serve is up, the bridge behind it is not
+    case 'network': return '브리지에 못 닿았어요 — 폰 Tailscale·브리지 확인'
     case 'unauthorized': return '연결이 풀렸어요 — 폰에서 다시 연결'
     case 'not_configured': return '폰의 Even 앱 → Orca Glance에서 연결하세요'
     case 'stale': return '이미 다른 곳에서 답했어요'

@@ -33,7 +33,7 @@ G2 안경 ⇄ Even 앱(폰) ── 내 tailnet 안의 HTTPS ──▶ 브리지 
 
 ## 시작하기
 
-Node 22, 호스트에서 실행 중인 Orca, 호스트와 폰의 Tailscale, 그리고 Even 앱에서 개발자 모드를 켠 G2 안경이 필요합니다.
+Node 22 이상, Linux나 macOS 호스트에서 실행 중인 Orca, 호스트와 폰의 Tailscale, 그리고 Even 앱에서 개발자 모드를 켠 G2 안경이 필요합니다.
 
 ```bash
 git clone https://github.com/younghwan91/orca-glance && cd orca-glance
@@ -49,7 +49,9 @@ tailscale serve --bg 8765           # -> https://YOUR-HOST.YOUR-TAILNET.ts.net
 npm run pack -w plugin -- --origin https://YOUR-HOST.YOUR-TAILNET.ts.net
 ```
 
-`npm run pack`으로 만든 `plugin/orca-glance.ehpk`를 개발자 모드로 설치하면 폰에서 입력할 것 없이 바로 연결됩니다. 나중에 브리지 주소나 토큰을 바꾸거나 개발 서버(`npm run dev -w plugin` + `npx evenhub qr --url http://<host-tailnet-ip>:5174`, 토큰을 넣지 않음)로 띄울 때만 폰 화면의 **연결 설정 바꾸기**를 엽니다. 백그라운드 `systemd` 서비스로 돌리는 방법은 [bridge/README.md](bridge/README.md)를 보세요.
+`plugin/orca-glance.ehpk`를 [Even Hub 포털](https://hub.evenrealities.com/docs/test/private-testing)에 비공개 빌드로 올린 뒤 Even 앱의 **Me → Apps → Private builds**에서 설치합니다. 폰에서 입력할 것 없이 바로 연결됩니다. 이 파일에는 브리지 토큰이 들어 있으므로 업로드하면 토큰이 Even 서버에도 전달됩니다. 토큰만으로는 tailnet 밖에서 브리지에 접속할 수 없습니다.
+
+처음 올리기 전에 `plugin/app.json`의 `package_id`를 본인 것으로 바꾸고, 다시 올릴 때마다 `version`을 올리세요. 앱은 패키지에 넣은 주소가 아니면 모두 막으므로 브리지 주소가 바뀌면 다시 빌드해 올려야 합니다. 토큰만 바꾸거나 개발 서버(`npm run dev -w plugin` + `npx evenhub qr --url http://<host-tailnet-ip>:5174`, 토큰을 넣지 않음)로 띄울 때만 폰 화면의 **연결 설정 바꾸기**를 엽니다. 백그라운드 `systemd` 서비스로 돌리는 방법은 [bridge/README.md](bridge/README.md)를 보세요.
 
 ## 안경 조작
 

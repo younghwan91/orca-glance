@@ -10,12 +10,15 @@ import { manifestFor, buildEnv } from './manifest.mjs'
 
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined }
 const origin = arg('--origin') ?? process.env.BRIDGE_ORIGIN
-if (!origin) { console.error('usage: npm run pack -- --origin https://<host>.<tailnet>.ts.net [--config <path>]'); process.exit(1) }
+if (!origin) { console.error('usage: npm run pack -w plugin -- --origin https://<host>.<tailnet>.ts.net [--config <path>]'); process.exit(1) }
 const configPath = arg('--config') ?? process.env.ORCA_GLANCE_CONFIG
   ?? join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca-glance', 'config.json')
 
-const env = buildEnv(origin, readFileSync(configPath, 'utf8'))
 const app = JSON.parse(readFileSync('app.json', 'utf8'))
+let configText = ''
+try { configText = readFileSync(configPath, 'utf8') } catch { /* buildEnv says what to do */ }
+let env
+try { env = buildEnv(origin, configText) } catch (e) { console.error(e.message); process.exit(1) }
 // The build holds the token, so it goes to a private temp folder that is removed: only the .ehpk keeps it.
 const work = mkdtempSync(join(tmpdir(), 'orca-glance-'))
 try {

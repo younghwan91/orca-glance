@@ -7,13 +7,15 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 const cfgPath = process.env.ORCA_GLANCE_CONFIG || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca-glance', 'config.json')
-const { token, port } = JSON.parse(readFileSync(cfgPath, 'utf8'))
+const fail = msg => { console.error('FAIL', msg); process.exit(1) }
+const readConfig = () => { try { return JSON.parse(readFileSync(cfgPath, 'utf8')) } catch { return fail(`cannot read ${cfgPath}: start the bridge once to create it`) } }
+const { token, port } = readConfig()
 const base = process.env.ORCA_GLANCE_URL || `http://127.0.0.1:${port || 8765}`
 const api = async (path, init = {}) => {
   const r = await fetch(base + path, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } })
+    .catch(() => fail(`no answer from ${base}: is the bridge running?`))
   return { status: r.status, body: await r.json() }
 }
-const fail = msg => { console.error('FAIL', msg); process.exit(1) }
 
 const s = await api('/status')
 if (s.status !== 200 || !s.body.counts) fail(`/status ${s.status} ${JSON.stringify(s.body)}`)
