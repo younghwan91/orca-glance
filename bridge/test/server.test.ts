@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, statSync, readFileSync } from 'node:fs'
+import { mkdtempSync, statSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from '../src/server.js'
@@ -76,6 +76,21 @@ describe('GET /status', () => {
     const req = await start(stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => { throw new OrcaError('timeout', 'x') } }).rpc)
     const body = await (await req('/status')).json()
     expect(body.items[0].summary).toBe('Bash: npm run deploy')
+  })
+  it('does not wait long for a slow prompt lookup', async () => {
+    const srv = createServer({ rpc: stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => new Promise(() => {}) }).rpc as any, config, now: () => 1000, promptLookupMs: 20 })
+    await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
+    open.push(srv)
+    const r = await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/status`, { headers: { authorization: `Bearer ${TOKEN}` } })
+    expect((await r.json()).items[0].summary).toBe('Bash: npm run deploy')
+  })
+  it('an unknown worktree.ps shape is an error, not an empty board', async () => {
+    for (const reply of [null, { trees: [] }]) {
+      const req = await start(stubRpc({ 'worktree.ps': () => reply }).rpc)
+      const r = await req('/status')
+      expect(r.status).toBe(502)
+      expect(await r.json()).toEqual({ error: 'orca_error' })
+    }
   })
   it('maps an unreachable Orca to 503 orca_unavailable', async () => {
     const req = await start(stubRpc({ 'worktree.ps': () => { throw new OrcaError('unavailable', 'x') } }).rpc)
@@ -211,6 +226,11 @@ describe('CORS', () => {
 })
 
 describe('loadConfig', () => {
+  it('refuses a mistyped allowedOrigins instead of allowing every origin', () => {
+    const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'config.json')
+    writeFileSync(p, JSON.stringify({ token: 'x'.repeat(40), allowedOrigins: 'https://ok.example' }))
+    expect(() => loadConfig(p)).toThrow(/allowedOrigins/)
+  })
   it('creates a 0600 config with a random 64-hex token on first run', () => {
     const p = join(mkdtempSync(join(tmpdir(), 'ogc-')), 'sub', 'config.json')
     const c = loadConfig(p)

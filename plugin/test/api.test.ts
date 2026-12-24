@@ -31,6 +31,12 @@ describe('BridgeApi', () => {
     expect(await proxy.answer('s', a)).toEqual({ ok: false, error: 'answer_unknown' })
     expect(await proxy.status()).toEqual({ ok: false, error: 'http_502' })
   })
+  it('refuses a 200 reply that is not the bridge\'s', async () => {
+    const api = new BridgeApi('https://h.example', 't', fakeFetch(200, { status: 'ok' }))
+    expect(await api.status()).toEqual({ ok: false, error: 'bad_reply' })
+    expect(await api.item('s')).toEqual({ ok: false, error: 'bad_reply' })
+    expect(await api.answer('s', { itemId: 'i', revision: 1, optionId: 'o' })).toEqual({ ok: false, error: 'answer_unknown' })
+  })
   it('cuts off a request that never settles', async () => {
     vi.useFakeTimers()
     const api = new BridgeApi('https://h.example', 't', (_u, init) =>

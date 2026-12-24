@@ -28,11 +28,11 @@ export class BridgeApi {
     this.origin = origin.replace(/\/+$/, '')
   }
 
-  status() { return this.req<Status>('GET', '/status') }
-  item(id: string) { return this.req<ItemDetail>('GET', `/items/${encodeURIComponent(id)}`) }
-  answer(id: string, a: Answer) { return this.req<{ ok: true }>('POST', `/items/${encodeURIComponent(id)}/answer`, a) }
+  status() { return this.req<Status>('GET', '/status', d => Array.isArray(d.items) && typeof d.counts === 'object' && d.counts !== null) }
+  item(id: string) { return this.req<ItemDetail>('GET', `/items/${encodeURIComponent(id)}`, d => typeof d.message === 'string') }
+  answer(id: string, a: Answer) { return this.req<{ ok: true }>('POST', `/items/${encodeURIComponent(id)}/answer`, d => d.ok === true, a) }
 
-  private async req<T>(method: string, path: string, body?: unknown): Promise<Result<T>> {
+  private async req<T>(method: string, path: string, valid: (data: any) => boolean, body?: unknown): Promise<Result<T>> {
     // Without the bridge's own reply a sent answer may still have been applied: never call that "not sent".
     const lost = (error: string): Result<T> => ({ ok: false, error: method === 'POST' ? 'answer_unknown' : error })
     const abort = new AbortController()
@@ -47,7 +47,7 @@ export class BridgeApi {
       let data: any = null
       try { data = await r.json() } catch { /* non-JSON reply */ }
       if (abort.signal.aborted) return lost('network')
-      if (r.ok && data) return { ok: true, data: data as T }
+      if (r.ok) return data && valid(data) ? { ok: true, data: data as T } : lost('bad_reply')
       return typeof data?.error === 'string' ? { ok: false, error: data.error } : lost(`http_${r.status}`)
     } catch {
       return lost('network')

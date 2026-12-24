@@ -183,6 +183,8 @@ export const sentText = (label: string, title: string) => `${ICON.sent} 보냄 �
 export function errorText(error: string): string {
   switch (error) {
     case 'orca_unavailable': return '호스트의 Orca가 꺼져 있어요'
+    case 'orca_error': return 'Orca 응답이 이상해요 — 브리지 로그 확인'
+    case 'bad_reply': return '브리지가 아닌 곳이 답했어요 — 주소 확인'
     case 'network': return '브리지에 못 닿았어요 — 폰 Tailscale 확인'
     case 'unauthorized': return '연결이 풀렸어요 — 폰에서 다시 연결'
     case 'not_configured': return '폰의 Even 앱 → Orca Glance에서 연결하세요'

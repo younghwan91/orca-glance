@@ -32,6 +32,7 @@ if (i > 0) {
   const until = Date.now() + 60_000
   for (;;) {
     const now = await api(`/items/${encodeURIComponent(id)}`)
+    if (now.status !== 200) fail(`/items ${now.status} ${JSON.stringify(now.body)}`)
     if (!now.body.prompt || now.body.prompt.itemId !== p.itemId) break
     if (Date.now() > until) fail('prompt still pending after 60 s')
     await new Promise(r => setTimeout(r, 2000))

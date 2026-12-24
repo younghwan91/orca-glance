@@ -1,6 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { findSecrets } from './secret-check.mjs'
+
+test('scans files with non-ASCII names', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'og-secret-'))
+  execFileSync('git', ['init', '-q', dir])
+  writeFileSync(join(dir, '메모.md'), 'https://box.' + 'cat-fish.ts.net\n')
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./secret-check.mjs', import.meta.url))], { cwd: dir, encoding: 'utf8' })
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /메모\.md:1/)
+})
 
 test('flags tailnet hostnames', () => {
   const hits = findSecrets('a.txt', 'url = https://simnode.' + 'tail1234ab.ts.net/status\n')

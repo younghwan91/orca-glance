@@ -5,10 +5,10 @@ import { GET_TIMEOUT_MS } from '../src/api'
 import type { Status } from '../src/api'
 
 const even = vi.hoisted(() => ({
-  shown: '', exits: 0, emit: (_: unknown) => {},
+  shown: '', exits: 0, accept: true, emit: (_: unknown) => {},
   getLocalStorage: async () => JSON.stringify({ origin: 'https://h.example', token: 't' }),
   setLocalStorage: async () => true,
-  textContainerUpgrade: async (u: { content?: string }) => { even.shown = u.content ?? ''; return true },
+  textContainerUpgrade: async (u: { content?: string }) => { if (even.accept) even.shown = u.content ?? ''; return even.accept },
   createStartUpPageContainer: async () => 0,
   shutDownPageContainer: async () => { even.exits++; return true },
   onEvenHubEvent: (f: (e: unknown) => void) => { even.emit = f },
@@ -45,6 +45,7 @@ beforeEach(async () => {
   reqs = []
   auto = answerGets
   even.exits = 0
+  even.accept = true
   vi.stubGlobal('document', { getElementById: () => ({}) })
   vi.stubGlobal('fetch', (url: string, init: any) => new Promise((resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(new Error('aborted')))
@@ -72,6 +73,21 @@ describe('main', () => {
     expect(posts()).toHaveLength(1)
     await posts()[0].reply({ ok: true })
     expect(even.shown).toContain('보냄 · Allow')
+  })
+
+  it('never sends from a confirm page the glasses refused to draw', async () => {
+    await tap()
+    even.accept = false
+    await tap()
+    await wait(500)
+    await tap()
+    expect(posts()).toHaveLength(0)
+    even.accept = true
+    await wait(3000)
+    expect(even.shown).toContain('이렇게 보낼까요?')
+    await wait(500)
+    await tap()
+    expect(posts()).toHaveLength(1)
   })
 
   it('draws the board as soon as the notice ends, without waiting for /status', async () => {

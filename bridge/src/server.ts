@@ -11,6 +11,8 @@ class HttpError extends Error {
 }
 
 const STATUS_CACHE_MS = 1000
+/** Prompt lookups only enrich the board: a slow one must not push /status past the plugin's 15 s deadline. */
+const PROMPT_LOOKUP_MS = 3000
 /** Orca's refusals that mean the prompt moved on since we read it. */
 const STALE_CODES = new Set(['agent_session_item_revision_stale', 'agent_session_already_resolved', 'agent_session_stale_fence'])
 const MAX_BODY = 16 * 1024
@@ -42,7 +44,7 @@ function sessionParam(raw: string): string {
   try { return decodeURIComponent(raw) } catch { throw new HttpError(400, 'bad_path') }
 }
 
-export function createServer(deps: { rpc: Rpc; config: Config; now?: () => number }): http.Server {
+export function createServer(deps: { rpc: Rpc; config: Config; now?: () => number; promptLookupMs?: number }): http.Server {
   const { rpc, config } = deps
   const now = deps.now ?? Date.now
   let cache: { at: number; status: Status } | null = null
@@ -56,7 +58,9 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     // Needs-you rows are few: read their open prompt so the board says what is asked.
     s.items = await Promise.all(s.items.map(async it => {
       if (it.state !== 'blocked' && it.state !== 'waiting') return it
-      try { return withPrompt(it, pendingPrompt(await history(it.id))) } catch { return it }
+      let timer: NodeJS.Timeout | undefined
+      const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), deps.promptLookupMs ?? PROMPT_LOOKUP_MS) })
+      try { return withPrompt(it, pendingPrompt(await Promise.race([history(it.id), late]))) } catch { return it } finally { clearTimeout(timer) }
     }))
     cache = { at: t, status: s }
     return s
