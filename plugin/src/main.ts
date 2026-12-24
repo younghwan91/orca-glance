@@ -25,7 +25,7 @@ const bridge = await waitForEvenAppBridge()
 // Set by `npm run pack` so the plugin starts connected; a value saved on the phone wins.
 const built: Settings = { origin: import.meta.env.VITE_BRIDGE_ORIGIN ?? '', token: import.meta.env.VITE_BRIDGE_TOKEN ?? '' }
 const saved = parseSettings(await bridge.getLocalStorage(SETTINGS_KEY).catch(() => null))
-let settings: Settings = saved.origin && saved.token ? saved : built
+const settings: Settings = saved.origin && saved.token ? saved : built
 
 let api: BridgeApi | null = settings.origin && settings.token ? new BridgeApi(settings.origin, settings.token) : null
 let screen: Screen = { kind: 'board', cursor: 0 }
@@ -34,7 +34,9 @@ let statusError: string | null = api ? null : 'not_configured'
 let detail: ItemDetail | null = null
 let lastInput = Date.now()
 let lastOkAt: number | null = null
-const polling = () => Date.now() - lastInput < IDLE_MS
+/** The user left the plugin: stop polling until they are back. The board says it is paused, in case it still shows. */
+let hidden = false
+const polling = () => !hidden && Date.now() - lastInput < IDLE_MS
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
 const itemOf = (id: string) => status?.items.find(i => i.id === id)
@@ -58,13 +60,14 @@ function text(): string {
   }
 }
 
-/** What the glasses last accepted. A refused draw leaves it alone, so the next draw tries again. */
+/** What the glasses last accepted; empty while a draw is unanswered or after it failed, as either page may be showing. */
 let shown = ''
 let drawing = false
 async function draw() {
   if (drawing) return // the running loop picks up the newest text
   drawing = true
   for (let content = fitBytes(text()); content !== shown; content = fitBytes(text())) {
+    shown = ''
     if (!(await upgrade(content))) break
     shown = content
     // The tap guard counts from when the user can see the page.
@@ -83,13 +86,17 @@ function upgrade(content: string): Promise<boolean> {
 // One status request at a time: a slow bridge must not pile up polls or let an older reply land last.
 let refreshing: Promise<void> | null = null
 function refresh(): Promise<void> {
-  refreshing ??= loadStatus().finally(() => { refreshing = null })
-  return refreshing
+  if (refreshing) return refreshing
+  const run = loadStatus().finally(() => { if (refreshing === run) refreshing = null })
+  refreshing = run
+  return run
 }
 
 async function loadStatus() {
   if (!api) { statusError = 'not_configured'; draw(); return }
-  const r = await api.status()
+  const from = api
+  const r = await from.status()
+  if (from !== api) return // the settings changed meanwhile: this reply is about the old bridge
   if (r.ok) {
     if (screen.kind === 'board') screen = { kind: 'board', cursor: reselect(status, r.data, screen.cursor) }
     status = r.data
@@ -105,8 +112,6 @@ let openSeq = 0
 async function openItem(id: string) {
   if (!api) return
   const seq = ++openSeq // a reload replaces the load in flight; its late reply must not move the cursor
-  detail = null
-  draw()
   const r = await api.item(id)
   if (seq !== openSeq || screen.kind !== 'item' || screen.id !== id) return
   if (r.ok) {
@@ -131,14 +136,17 @@ async function handle(ev: Event) {
   if (sending) return // the result must not land on top of another screen the user moved to
   // Double-tap still exits while the bridge is down.
   const wasStale = screen.kind === 'board' && (!polling() || (statusError != null && ev !== 'double'))
+  hidden = false
   lastInput = Date.now()
   // Never send from a confirm page the glasses did not show.
   if (screen.kind === 'confirm' && ev === 'click' && shown !== fitBytes(text())) { draw(); return }
   if (wasStale) { await refresh(); return } // first gesture on a frozen board just wakes it
   const r = reduce(screen, ev, { status, detail, now: Date.now() })
   screen = r.screen
-  draw()
   const e = r.effect
+  // Clear before drawing: the last item's prompt must not show under this item's title.
+  if (typeof e === 'object' && 'open' in e) detail = null
+  draw()
   if (!e) return
   if (e === 'exit') { bridge.shutDownPageContainer(1); return }
   if (e === 'refresh') { refresh(); return }
@@ -164,9 +172,11 @@ const showPhone = () =>
     settings,
     built: Boolean(built.origin && built.token),
     onSave: async next => {
-      settings = next
       const stored = await bridge.setLocalStorage(SETTINGS_KEY, JSON.stringify(next)).catch(() => false)
       api = next.origin && next.token ? new BridgeApi(next.origin, next.token) : null
+      hidden = false
+      lastInput = Date.now()
+      refreshing = null // do not wait for the old bridge
       refresh()
       return stored
     },
@@ -190,7 +200,8 @@ await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ contain
 
 bridge.onEvenHubEvent((ev: any) => {
   const e = eventOf(ev)
-  if (e === 'foreground') { lastInput = Date.now(); refresh(); return }
+  if (e === 'hidden') { hidden = true; draw(); return }
+  if (e === 'foreground') { hidden = false; lastInput = Date.now(); refresh(); return }
   if (e) void handle(e)
 })
 

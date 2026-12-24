@@ -32,6 +32,10 @@ describe('boardText', () => {
     expect(lines[0]).toBe('응답 필요 2 · ▲1 ◆1 ▶1 ●1 ○1')
     expect(boardText(none, 0, { now: NOW }).split('\n')[0]).toBe('◎ 확인할 것 없음 · ▶1 ○5')
   })
+  it('counts unread done agents beyond the rows sent', () => {
+    const cut: Status = { counts: { blocked: 0, waiting: 0, working: 0, done: 25 }, unreadDone: 25, items: Array.from({ length: 20 }, () => status.items[3]) }
+    expect(boardText(cut, 0, { now: NOW }).split('\n')[0]).toBe('◎ 확인할 것 없음 · ●25')
+  })
   it('gives needs-you rows a title line and an indented ask line', () => {
     expect(lines[1]).toBe('> ▲ DB 마이그레이션 정리')
     expect(lines[2]).toBe('     Bash: rm -rf build && npm run build')
@@ -148,12 +152,12 @@ describe('screen budget (576×288: 10 lines × 58 cells, upgrade ≤ 1000 bytes)
   const W = '가나다라마바사아자차'.repeat(8)
   const crowded: Status = { counts: { blocked: 10, waiting: 0, working: 0, done: 0 },
     items: Array.from({ length: 10 }, (_, i) => ({ ...status.items[0], id: `x${i}`, title: W, summary: W })) }
-  const longDetail: ItemDetail = { id: 'x0', message: W.repeat(4), prompt: { kind: 'question', itemId: 'q', revision: 1, text: W.repeat(4), readOnly: false,
-    options: Array.from({ length: 6 }, (_, i) => ({ id: `o${i}`, label: `${i}${W}`, phoneOnly: false })) } } as unknown as ItemDetail
+  const longDetail: ItemDetail = { message: W.repeat(4), prompt: { kind: 'question', itemId: 'q', revision: 1, text: W.repeat(4), readOnly: false,
+    options: Array.from({ length: 6 }, (_, i) => ({ id: `o${i}`, label: `${i}${W}`, phoneOnly: false })) } }
   const screens = {
     board: boardText(crowded, 3, { now: NOW }),
     item: itemText(crowded.items[0], longDetail, 2, NOW),
-    message: itemText(crowded.items[0], { ...longDetail, prompt: null } as unknown as ItemDetail, 0, NOW),
+    message: itemText(crowded.items[0], { ...longDetail, prompt: null }, 0, NOW),
     full: fullText(longDetail, 0),
     confirm: confirmText(crowded.items[0], longDetail, 1),
   }

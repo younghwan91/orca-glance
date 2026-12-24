@@ -19,7 +19,8 @@ export type StatusItem = {
   prompt?: 'approval' | 'question'
 }
 
-export type Status = { counts: Record<AgentState, number>; items: StatusItem[] }
+/** `counts` and `unreadDone` cover every agent; `items` stops at MAX_ROWS. */
+export type Status = { counts: Record<AgentState, number>; unreadDone: number; items: StatusItem[] }
 
 export type PromptOption = { id: string; label: string; phoneOnly: boolean }
 
@@ -102,7 +103,8 @@ export function toStatus(ps: unknown, now: number): Status {
   for (const i of items) counts[i.state]++
   const rank = (i: StatusItem) => ORDER.indexOf(i.state) * 2 + (i.state === 'done' && !i.unread ? 1 : 0)
   items.sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
-  return { counts, items: items.slice(0, MAX_ROWS) }
+  const unreadDone = items.filter(i => i.state === 'done' && i.unread).length
+  return { counts, unreadDone, items: items.slice(0, MAX_ROWS) }
 }
 
 const pageOf = (history: any) => history?.page ?? history ?? {}

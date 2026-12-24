@@ -43,20 +43,22 @@ export function truncate(s: string, max: number): string {
 export function wrap(s: string, cols: number): string[] {
   const out: string[] = []
   for (const para of s.split('\n')) {
-    let rest = [...para]
-    if (rest.length === 0) { out.push(''); continue }
-    while (width(rest.join('')) > cols) {
-      // longest prefix that fits
-      let n = 0
+    const chars = [...para]
+    if (chars.length === 0) { out.push(''); continue }
+    // Walks by index: re-measuring the remainder per line froze the glasses on long one-line text.
+    let start = 0
+    while (start < chars.length) {
+      let end = start // end of the longest prefix that fits
       let w = 0
-      while (n < rest.length && w + cellsOf(rest[n]) <= cols) w += cellsOf(rest[n++])
-      let cut = rest.lastIndexOf(' ', n)
-      if (cut <= 0) cut = Math.max(1, n)
-      out.push(rest.slice(0, cut).join('').trimEnd())
-      rest = rest.slice(cut)
-      while (rest[0] === ' ') rest.shift()
+      while (end < chars.length && w + cellsOf(chars[end]) <= cols) w += cellsOf(chars[end++])
+      if (end === chars.length) { out.push(chars.slice(start).join('')); break }
+      let cut = end
+      while (cut > start && chars[cut] !== ' ') cut--
+      if (cut === start) cut = Math.max(start + 1, end)
+      out.push(chars.slice(start, cut).join('').trimEnd())
+      start = cut
+      while (chars[start] === ' ') start++
     }
-    if (rest.length) out.push(rest.join(''))
   }
   return out
 }
@@ -66,14 +68,14 @@ export const MAX_BYTES = 990
 const enc = new TextEncoder()
 
 /** Drops whole trailing lines (then cuts the last one) until `s` fits in MAX_BYTES. */
-export function fitBytes(s: string, max = MAX_BYTES): string {
-  if (enc.encode(s).length <= max) return s
+export function fitBytes(s: string): string {
+  if (enc.encode(s).length <= MAX_BYTES) return s
   const lines = s.split('\n')
-  while (lines.length > 1 && enc.encode(lines.join('\n')).length > max) lines.pop()
+  while (lines.length > 1 && enc.encode(lines.join('\n')).length > MAX_BYTES) lines.pop()
   let last = lines.pop() ?? ''
   const head = lines.length ? lines.join('\n') + '\n' : ''
-  while (last && enc.encode(head + last + '…').length > max) last = [...last].slice(0, -1).join('')
-  return head + last + (enc.encode(head + last).length < enc.encode(s).length ? '…' : '')
+  while (last && enc.encode(head + last + '…').length > MAX_BYTES) last = [...last].slice(0, -1).join('')
+  return head + last + '…'
 }
 
 /** How many lines from `offset` fit in `maxLines` lines and `maxBytes` UTF-8 bytes (at least one). */

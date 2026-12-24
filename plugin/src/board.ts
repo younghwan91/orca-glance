@@ -67,7 +67,7 @@ function rowLines(it: StatusItem, selected: boolean, now: number): string[] {
 function headerLine(status: Status): string {
   const by = (f: (i: StatusItem) => boolean) => status.items.filter(f).length
   const c = status.counts
-  const fresh = by(i => i.state === 'done' && i.unread)
+  const fresh = status.unreadDone ?? by(i => i.state === 'done' && i.unread)
   const parts: [string, number][] = [
     [ICON.approval, by(i => iconOf(i) === ICON.approval)],
     [ICON.question, by(i => iconOf(i) === ICON.question)],

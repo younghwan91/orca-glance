@@ -1,6 +1,7 @@
 export type AgentState = 'blocked' | 'waiting' | 'working' | 'done'
 export type StatusItem = { id: string; state: AgentState; title: string; workspace: string; summary: string; unread: boolean; updatedAt: number; since: number; prompt?: 'approval' | 'question' }
-export type Status = { counts: Record<AgentState, number>; items: StatusItem[] }
+/** `items` stops at 20 rows; `unreadDone` covers all agents and is missing from bridges older than it. */
+export type Status = { counts: Record<AgentState, number>; unreadDone?: number; items: StatusItem[] }
 export type PromptOption = { id: string; label: string; phoneOnly: boolean }
 export type PendingPrompt = {
   kind: 'approval' | 'question'

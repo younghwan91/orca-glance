@@ -16,6 +16,12 @@ describe('toStatus', () => {
   it('counts by state', () => {
     expect(s.counts).toEqual({ blocked: 1, waiting: 1, working: 1, done: 2 })
   })
+  it('counts agents beyond the rows it sends', () => {
+    const agents = Array.from({ length: 25 }, (_, i) => ({ paneKey: `structured-agent-session-d${i}:x`, state: 'done', updatedAt: now }))
+    const s = toStatus({ worktrees: [{ path: '/w', unread: true, agents }] }, now)
+    expect(s.items).toHaveLength(20)
+    expect(s).toMatchObject({ counts: { done: 25 }, unreadDone: 25 })
+  })
   it('builds title, workspace, summary', () => {
     expect(s.items[0]).toMatchObject({ title: 'Deploy alpha', workspace: 'alpha', summary: 'Bash: npm run deploy', unread: true })
     expect(s.items[1]).toMatchObject({ title: 'beta', summary: 'Which strategy should I use?' })
@@ -73,9 +79,9 @@ describe('pendingPrompt', () => {
     expect(p.readOnly).toBe(true)
     expect(p.text).toContain('Name?')
   })
-  it('returns null when nothing is pending', () => {
-    const resolved = structuredClone(question)
-    resolved.page.actionablePromptIds = []
+  it('returns null when the item state is resolved and Orca sends no actionable list', () => {
+    const resolved: any = structuredClone(question)
+    delete resolved.page.actionablePromptIds
     resolved.page.items[0].body.resolution.state = 'answered'
     expect(pendingPrompt(resolved)).toBeNull()
   })
