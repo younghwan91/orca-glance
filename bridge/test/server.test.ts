@@ -88,11 +88,8 @@ describe('GET /status', () => {
     expect(body.items[0].summary).toBe('Bash: npm run deploy')
   })
   it('does not wait long for a slow prompt lookup', async () => {
-    const srv = createServer({ rpc: stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => new Promise(() => {}) }).rpc as any, config, now: () => 1000, promptLookupMs: 20 })
-    await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
-    open.push(srv)
-    const r = await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/status`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    expect((await r.json()).items[0].summary).toBe('Bash: npm run deploy')
+    const req = await start(stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => new Promise(() => {}) }).rpc, config, 20)
+    expect((await (await req('/status')).json()).items[0].summary).toBe('Bash: npm run deploy')
   })
   it('callers at the same time share one read', async () => {
     const s = stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => approval })

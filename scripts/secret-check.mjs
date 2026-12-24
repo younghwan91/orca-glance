@@ -1,4 +1,4 @@
-// Fails when a tracked file contains a tailnet hostname or a 64-hex token.
+// Fails when a tracked or new unignored file contains a tailnet hostname, a tailnet or private IP, or a 64-hex token.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

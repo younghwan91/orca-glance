@@ -68,14 +68,14 @@ export const MAX_BYTES = 990
 const enc = new TextEncoder()
 
 /** Drops whole trailing lines (then cuts the last one) until `s` fits in MAX_BYTES. */
-export function fitBytes(s: string, max = MAX_BYTES): string {
-  if (enc.encode(s).length <= max) return s
+export function fitBytes(s: string): string {
+  if (enc.encode(s).length <= MAX_BYTES) return s
   const lines = s.split('\n')
-  while (lines.length > 1 && enc.encode(lines.join('\n')).length > max) lines.pop()
+  while (lines.length > 1 && enc.encode(lines.join('\n')).length > MAX_BYTES) lines.pop()
   let last = lines.pop() ?? ''
   const head = lines.length ? lines.join('\n') + '\n' : ''
-  while (last && enc.encode(head + last + '…').length > max) last = [...last].slice(0, -1).join('')
-  return head + last + (enc.encode(head + last).length < enc.encode(s).length ? '…' : '')
+  while (last && enc.encode(head + last + '…').length > MAX_BYTES) last = [...last].slice(0, -1).join('')
+  return head + last + '…'
 }
 
 /** How many lines from `offset` fit in `maxLines` lines and `maxBytes` UTF-8 bytes (at least one). */

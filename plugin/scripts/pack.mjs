@@ -11,8 +11,8 @@ import { manifestFor, buildEnv } from './manifest.mjs'
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined }
 const origin = arg('--origin') ?? process.env.BRIDGE_ORIGIN
 if (!origin) { console.error('usage: npm run pack -w plugin -- --origin https://<host>.<tailnet>.ts.net [--config <path>]'); process.exit(1) }
-const configPath = arg('--config') ?? process.env.ORCA_GLANCE_CONFIG
-  ?? join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca-glance', 'config.json')
+const configPath = arg('--config') || process.env.ORCA_GLANCE_CONFIG
+  || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'orca-glance', 'config.json')
 
 const app = JSON.parse(readFileSync('app.json', 'utf8'))
 let configText = ''

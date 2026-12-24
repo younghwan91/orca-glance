@@ -25,7 +25,7 @@ const bridge = await waitForEvenAppBridge()
 // Set by `npm run pack` so the plugin starts connected; a value saved on the phone wins.
 const built: Settings = { origin: import.meta.env.VITE_BRIDGE_ORIGIN ?? '', token: import.meta.env.VITE_BRIDGE_TOKEN ?? '' }
 const saved = parseSettings(await bridge.getLocalStorage(SETTINGS_KEY).catch(() => null))
-let settings: Settings = saved.origin && saved.token ? saved : built
+const settings: Settings = saved.origin && saved.token ? saved : built
 
 let api: BridgeApi | null = settings.origin && settings.token ? new BridgeApi(settings.origin, settings.token) : null
 let screen: Screen = { kind: 'board', cursor: 0 }
@@ -111,8 +111,6 @@ let openSeq = 0
 async function openItem(id: string) {
   if (!api) return
   const seq = ++openSeq // a reload replaces the load in flight; its late reply must not move the cursor
-  detail = null
-  draw()
   const r = await api.item(id)
   if (seq !== openSeq || screen.kind !== 'item' || screen.id !== id) return
   if (r.ok) {
@@ -174,7 +172,6 @@ const showPhone = () =>
     settings,
     built: Boolean(built.origin && built.token),
     onSave: async next => {
-      settings = next
       const stored = await bridge.setLocalStorage(SETTINGS_KEY, JSON.stringify(next)).catch(() => false)
       api = next.origin && next.token ? new BridgeApi(next.origin, next.token) : null
       lastInput = Date.now()
