@@ -34,6 +34,8 @@ let statusError: string | null = api ? null : 'not_configured'
 let detail: ItemDetail | null = null
 let lastInput = Date.now()
 let lastOkAt: number | null = null
+/** The user left the plugin: nobody sees the glasses page, so neither poll nor draw until they are back. */
+let hidden = false
 const polling = () => Date.now() - lastInput < IDLE_MS
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -83,13 +85,17 @@ function upgrade(content: string): Promise<boolean> {
 // One status request at a time: a slow bridge must not pile up polls or let an older reply land last.
 let refreshing: Promise<void> | null = null
 function refresh(): Promise<void> {
-  refreshing ??= loadStatus().finally(() => { refreshing = null })
-  return refreshing
+  if (refreshing) return refreshing
+  const run = loadStatus().finally(() => { if (refreshing === run) refreshing = null })
+  refreshing = run
+  return run
 }
 
 async function loadStatus() {
   if (!api) { statusError = 'not_configured'; draw(); return }
-  const r = await api.status()
+  const from = api
+  const r = await from.status()
+  if (from !== api) return // the settings changed meanwhile: this reply is about the old bridge
   if (r.ok) {
     if (screen.kind === 'board') screen = { kind: 'board', cursor: reselect(status, r.data, screen.cursor) }
     status = r.data
@@ -128,17 +134,21 @@ function scheduleNoticeExit() {
 
 let sending = false
 async function handle(ev: Event) {
+  const wasHidden = hidden
+  hidden = false
   if (sending) return // the result must not land on top of another screen the user moved to
   // Double-tap still exits while the bridge is down.
-  const wasStale = screen.kind === 'board' && (!polling() || (statusError != null && ev !== 'double'))
+  const wasStale = screen.kind === 'board' && (wasHidden || !polling() || (statusError != null && ev !== 'double'))
   lastInput = Date.now()
   // Never send from a confirm page the glasses did not show.
   if (screen.kind === 'confirm' && ev === 'click' && shown !== fitBytes(text())) { draw(); return }
   if (wasStale) { await refresh(); return } // first gesture on a frozen board just wakes it
   const r = reduce(screen, ev, { status, detail, now: Date.now() })
   screen = r.screen
-  draw()
   const e = r.effect
+  // Clear before drawing: the last item's prompt must not show under this item's title.
+  if (typeof e === 'object' && 'open' in e) detail = null
+  draw()
   if (!e) return
   if (e === 'exit') { bridge.shutDownPageContainer(1); return }
   if (e === 'refresh') { refresh(); return }
@@ -167,6 +177,8 @@ const showPhone = () =>
       settings = next
       const stored = await bridge.setLocalStorage(SETTINGS_KEY, JSON.stringify(next)).catch(() => false)
       api = next.origin && next.token ? new BridgeApi(next.origin, next.token) : null
+      lastInput = Date.now()
+      refreshing = null // do not wait for the old bridge
       refresh()
       return stored
     },
@@ -190,12 +202,14 @@ await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ contain
 
 bridge.onEvenHubEvent((ev: any) => {
   const e = eventOf(ev)
-  if (e === 'foreground') { lastInput = Date.now(); refresh(); return }
+  if (e === 'hidden') { hidden = true; return }
+  if (e === 'foreground') { hidden = false; lastInput = Date.now(); refresh(); return }
   if (e) void handle(e)
 })
 
 // Poll while the board is showing and someone used the glasses recently.
 setInterval(() => {
+  if (hidden) return
   if (screen.kind === 'board' && polling()) refresh()
   else draw() // retries a refused draw and keeps the "멈춤 · N분 전 화면" banner current
 }, POLL_MS)

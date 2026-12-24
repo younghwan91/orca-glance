@@ -57,7 +57,7 @@ export class OrcaRpc {
     return new Promise<T>((resolve, reject) => {
       const sock = connect(rt.socketPath)
       sock.setEncoding('utf8') // decode across chunk boundaries, not per chunk
-      let buf = ''
+      let tail: string[] = [] // pieces of the unfinished line, joined once so a large reply stays linear
       let settled = false
       let written = false
       const finish = (fn: () => void) => {
@@ -72,11 +72,11 @@ export class OrcaRpc {
       sock.on('error', () => dropped('Orca socket unreachable'))
       sock.on('connect', () => { written = true; sock.write(JSON.stringify({ id, authToken: rt.authToken, method, params }) + '\n') })
       sock.on('data', chunk => {
-        buf += chunk
-        let i
-        while ((i = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, i)
-          buf = buf.slice(i + 1)
+        tail.push(String(chunk))
+        if (!chunk.includes('\n')) return
+        const lines = tail.join('').split('\n')
+        tail = [lines.pop() ?? '']
+        for (const line of lines) {
           let msg: any
           try { msg = JSON.parse(line) } catch { continue }
           if (msg?.id !== id) continue

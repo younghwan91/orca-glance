@@ -26,6 +26,17 @@ describe('wrap', () => {
   it('prefers breaking at spaces', () => {
     expect(wrap('aa bb cc', 5)).toEqual(['aa bb', 'cc'])
   })
+  it('keeps leading spaces, drops spaces at a break, and always advances', () => {
+    expect(wrap('  ab', 10)).toEqual(['  ab'])
+    expect(wrap('ab   cd', 3)).toEqual(['ab', 'cd'])
+    expect(wrap('ab ', 2)).toEqual(['ab'])
+    expect(wrap('가나', 1)).toEqual(['가', '나'])
+  })
+  it('stays fast on long one-line text', () => {
+    const t = performance.now()
+    expect(wrap('가'.repeat(100_000), 58)).toHaveLength(Math.ceil(100_000 / 29))
+    expect(performance.now() - t).toBeLessThan(1000) // about 10 ms; it took 7 s when quadratic
+  })
 })
 
 describe('fitBytes', () => {

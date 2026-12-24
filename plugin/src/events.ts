@@ -6,9 +6,10 @@ import type { Event } from './nav'
  * (protobuf drops the zero value), but IMU and exit reports never are: on the confirm
  * screen a stray click would send an answer.
  */
-export function eventOf(ev: any): Event | 'foreground' | null {
+export function eventOf(ev: any): Event | 'foreground' | 'hidden' | null {
   const e = ev?.textEvent ?? ev?.sysEvent ?? ev?.listEvent
   if (!e || typeof e !== 'object') return null
+  if (e.eventType === OsEventTypeList.FOREGROUND_EXIT_EVENT || e.eventType === OsEventTypeList.SYSTEM_EXIT_EVENT) return 'hidden'
   if (e.imuData != null || e.systemExitReasonCode != null) return null
   switch (e.eventType ?? OsEventTypeList.CLICK_EVENT) {
     case OsEventTypeList.CLICK_EVENT: return 'click'

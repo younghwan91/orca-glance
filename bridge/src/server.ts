@@ -51,18 +51,39 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
 
   const history = (sessionId: string) => rpc.call('agentSession.history', { sessionId, direction: 'tail', limit: 50 })
 
+  // Callers share a read in flight, so a slow Orca is not asked again on every poll.
+  let reading: Promise<Status> | null = null
+  const lookups = new Map<string, Promise<unknown>>()
+  /** After an answer: also disowns reads that began before it, which would show the answered prompt again. */
+  const forget = () => { cache = null; reading = null; lookups.clear() }
+
+  function lookup(id: string): Promise<unknown> {
+    const running = lookups.get(id)
+    if (running) return running
+    const run = history(id).finally(() => { if (lookups.get(id) === run) lookups.delete(id) })
+    lookups.set(id, run)
+    return run
+  }
+
   async function status(): Promise<Status> {
-    const t = Date.now()
-    if (cache && t - cache.at < STATUS_CACHE_MS) return cache.status
+    if (cache && Date.now() - cache.at < STATUS_CACHE_MS) return cache.status
+    if (reading) return reading
+    const run: Promise<Status> = readStatus().then(
+      s => { if (reading === run) { cache = { at: Date.now(), status: s }; reading = null } return s },
+      e => { if (reading === run) reading = null; throw e })
+    reading = run
+    return run
+  }
+
+  async function readStatus(): Promise<Status> {
     const s = toStatus(await rpc.call('worktree.ps', {}), now())
     // Needs-you rows are few: read their open prompt so the board says what is asked.
     s.items = await Promise.all(s.items.map(async it => {
       if (it.state !== 'blocked' && it.state !== 'waiting') return it
       let timer: NodeJS.Timeout | undefined
       const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), deps.promptLookupMs ?? PROMPT_LOOKUP_MS) })
-      try { return withPrompt(it, pendingPrompt(await Promise.race([history(it.id), late]))) } catch { return it } finally { clearTimeout(timer) }
+      try { return withPrompt(it, pendingPrompt(await Promise.race([lookup(it.id), late]))) } catch { return it } finally { clearTimeout(timer) }
     }))
-    cache = { at: t, status: s }
     return s
   }
 
@@ -94,10 +115,10 @@ export function createServer(deps: { rpc: Rpc; config: Config; now?: () => numbe
     } catch (e) {
       if (e instanceof OrcaError && e.orcaCode && STALE_CODES.has(e.orcaCode)) throw new HttpError(409, 'stale')
       // The request reached Orca but no reply came: it may have been applied, so never say "not sent".
-      if (e instanceof OrcaError && (e.code === 'timeout' || e.code === 'no_reply')) { cache = null; throw new HttpError(504, 'answer_unknown') }
+      if (e instanceof OrcaError && (e.code === 'timeout' || e.code === 'no_reply')) { forget(); throw new HttpError(504, 'answer_unknown') }
       throw e
     }
-    cache = null
+    forget()
     return { ok: true }
   }
 

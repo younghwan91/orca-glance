@@ -43,20 +43,22 @@ export function truncate(s: string, max: number): string {
 export function wrap(s: string, cols: number): string[] {
   const out: string[] = []
   for (const para of s.split('\n')) {
-    let rest = [...para]
-    if (rest.length === 0) { out.push(''); continue }
-    while (width(rest.join('')) > cols) {
-      // longest prefix that fits
-      let n = 0
+    const chars = [...para]
+    if (chars.length === 0) { out.push(''); continue }
+    // Walks by index: re-measuring the remainder per line froze the glasses on long one-line text.
+    let start = 0
+    while (start < chars.length) {
+      let end = start // end of the longest prefix that fits
       let w = 0
-      while (n < rest.length && w + cellsOf(rest[n]) <= cols) w += cellsOf(rest[n++])
-      let cut = rest.lastIndexOf(' ', n)
-      if (cut <= 0) cut = Math.max(1, n)
-      out.push(rest.slice(0, cut).join('').trimEnd())
-      rest = rest.slice(cut)
-      while (rest[0] === ' ') rest.shift()
+      while (end < chars.length && w + cellsOf(chars[end]) <= cols) w += cellsOf(chars[end++])
+      if (end === chars.length) { out.push(chars.slice(start).join('')); break }
+      let cut = end
+      while (cut > start && chars[cut] !== ' ') cut--
+      if (cut === start) cut = Math.max(start + 1, end)
+      out.push(chars.slice(start, cut).join('').trimEnd())
+      start = cut
+      while (chars[start] === ' ') start++
     }
-    if (rest.length) out.push(rest.join(''))
   }
   return out
 }

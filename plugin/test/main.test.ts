@@ -7,10 +7,10 @@ import type { PhoneProps } from '../src/phone'
 
 const phone = vi.hoisted(() => ({ props: null as PhoneProps | null }))
 const even = vi.hoisted(() => ({
-  shown: '', exits: 0, accept: true, emit: (_: unknown) => {},
+  shown: '', frames: [] as string[], exits: 0, accept: true, emit: (_: unknown) => {},
   getLocalStorage: async () => JSON.stringify({ origin: 'https://h.example', token: 't' }),
   setLocalStorage: async () => true,
-  textContainerUpgrade: async (u: { content?: string }) => { if (even.accept) even.shown = u.content ?? ''; return even.accept },
+  textContainerUpgrade: async (u: { content?: string }) => { if (even.accept) { even.shown = u.content ?? ''; even.frames.push(even.shown) } return even.accept },
   createStartUpPageContainer: async () => 0,
   shutDownPageContainer: async () => { even.exits++; return true },
   onEvenHubEvent: (f: (e: unknown) => void) => { even.emit = f },
@@ -149,6 +149,56 @@ describe('main', () => {
     await longPress()
     await wait(3000)
     expect(even.shown).toContain('응답 필요 2')
+  })
+
+  it('never shows one agent\'s prompt under another agent\'s title', async () => {
+    await tap()
+    await doubleTap()
+    await swipeDown()
+    even.frames = []
+    await tap()
+    expect(even.frames[0]).toContain('T-b')
+    expect(even.frames[0]).toContain('불러오는 중')
+  })
+
+  it('stops polling and drawing while the plugin is not in front', async () => {
+    await gesture(T.FOREGROUND_EXIT_EVENT)
+    reqs = []
+    even.frames = []
+    await wait(10 * 60_000)
+    expect(reqs).toHaveLength(0)
+    expect(even.frames).toHaveLength(0)
+    await gesture(T.FOREGROUND_ENTER_EVENT)
+    expect(reqs).toHaveLength(1)
+    await wait(3000)
+    expect(reqs).toHaveLength(2)
+  })
+
+  it('a gesture after leaving only refreshes the old board, then polling goes on', async () => {
+    await gesture(T.FOREGROUND_EXIT_EVENT)
+    reqs = []
+    await tap()
+    expect(even.shown).toContain('응답 필요 2')
+    expect(reqs.map(r => r.path)).toEqual(['/status'])
+    await wait(3000)
+    expect(reqs).toHaveLength(2)
+  })
+
+  it('new settings take effect at once, whatever the old bridge does', async () => {
+    await wait(6 * 60_000) // typing a token takes no glasses gesture
+    const old: Req[] = []
+    auto = r => { old.push(r) }
+    await gesture(T.FOREGROUND_ENTER_EVENT)
+    expect(old).toHaveLength(1)
+    auto = answerGets
+    reqs = []
+    await phone.props!.onSave({ origin: 'https://new.example', token: 'n' })
+    await settle()
+    expect(reqs).toHaveLength(1)
+    await old[0].reply({ error: 'unauthorized' }, 401)
+    expect(even.shown).toContain('응답 필요 2')
+    await wait(3000)
+    expect(reqs).toHaveLength(2)
   })
 
   it('double-tap exits while the bridge is failing', async () => {

@@ -17,8 +17,12 @@ describe('eventOf', () => {
     expect(eventOf({ sysEvent: { imuData: { x: 1 } } })).toBeNull()
     expect(eventOf({ sysEvent: { systemExitReasonCode: 1 } })).toBeNull()
   })
+  it('reports leaving the plugin, even with an exit reason', () => {
+    expect(eventOf({ sysEvent: { eventType: T.FOREGROUND_EXIT_EVENT } })).toBe('hidden')
+    expect(eventOf({ sysEvent: { eventType: T.SYSTEM_EXIT_EVENT, systemExitReasonCode: 1 } })).toBe('hidden')
+  })
   it('never turns an event type it does not know into a click', () => {
-    const known = [T.CLICK_EVENT, T.DOUBLE_CLICK_EVENT, T.LONG_PRESS_EVENT, T.SCROLL_TOP_EVENT, T.SCROLL_BOTTOM_EVENT, T.FOREGROUND_ENTER_EVENT]
+    const known = [T.CLICK_EVENT, T.DOUBLE_CLICK_EVENT, T.LONG_PRESS_EVENT, T.SCROLL_TOP_EVENT, T.SCROLL_BOTTOM_EVENT, T.FOREGROUND_ENTER_EVENT, T.FOREGROUND_EXIT_EVENT, T.SYSTEM_EXIT_EVENT]
     for (let t = 0; t < 40; t++) if (!known.includes(t)) expect(eventOf({ sysEvent: { eventType: t } }), String(t)).toBeNull()
   })
   it('ignores empty events', () => expect(eventOf({})).toBeNull())

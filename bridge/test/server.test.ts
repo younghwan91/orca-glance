@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import { statSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,8 +33,8 @@ function stubRpc(handlers: Record<string, (p: any) => unknown>) {
 const open: Array<{ close: () => void }> = []
 afterEach(() => { open.splice(0).forEach(s => s.close()) })
 
-async function start(rpc: any, cfg = config) {
-  const srv = createServer({ rpc, config: cfg, now: () => 1000 })
+async function start(rpc: any, cfg = config, promptLookupMs?: number) {
+  const srv = createServer({ rpc, config: cfg, now: () => 1000, promptLookupMs })
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r))
   open.push(srv)
   const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
@@ -94,6 +94,28 @@ describe('GET /status', () => {
     const r = await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/status`, { headers: { authorization: `Bearer ${TOKEN}` } })
     expect((await r.json()).items[0].summary).toBe('Bash: npm run deploy')
   })
+  it('callers at the same time share one read', async () => {
+    const s = stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => approval })
+    const req = await start(s.rpc)
+    await Promise.all([req('/status'), req('/status')])
+    expect(s.calls.filter(c => c.method === 'worktree.ps')).toHaveLength(1)
+  })
+  it('does not ask again for a prompt whose lookup is still running', async () => {
+    const s = stubRpc({ 'worktree.ps': () => ps, 'agentSession.history': () => new Promise(() => {}) })
+    const req = await start(s.rpc, config, 20)
+    await req('/status')
+    await new Promise(r => setTimeout(r, 1050)) // past the status cache
+    await req('/status')
+    expect(s.calls.filter(c => c.method === 'worktree.ps')).toHaveLength(2)
+    expect(s.calls.filter(c => c.method === 'agentSession.history')).toHaveLength(2) // two waiting rows, once each
+  })
+  it('asks Orca again after a failed read', async () => {
+    let up = false
+    const req = await start(stubRpc({ 'worktree.ps': () => { if (up) return ps; throw new OrcaError('unavailable', 'x') } }).rpc)
+    expect((await req('/status')).status).toBe(503)
+    up = true
+    expect((await req('/status')).status).toBe(200)
+  })
   it('an unknown worktree.ps shape is an error, not an empty board', async () => {
     for (const reply of [null, { trees: [] }]) {
       const req = await start(stubRpc({ 'worktree.ps': () => reply }).rpc)
@@ -143,6 +165,23 @@ describe('POST /items/:id/answer', () => {
     const req = await start(s.rpc)
     await req('/status')
     await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })
+    await req('/status')
+    expect(s.calls.filter(c => c.method === 'worktree.ps')).toHaveLength(2)
+  })
+
+  it('a status read begun before an answer is not cached after it', async () => {
+    let release = (_: unknown) => {}
+    let first = true
+    const s = stubRpc({
+      'worktree.ps': () => { if (!first) return ps; first = false; return new Promise(r => { release = r }) },
+      'agentSession.history': () => approval, 'agentSession.respondToApproval': () => ({}),
+    })
+    const req = await start(s.rpc)
+    const early = req('/status')
+    await vi.waitFor(() => expect(s.calls).toHaveLength(1))
+    await post(req, 's-blocked', { itemId: 'ap1', revision: 4, optionId: 'allow' })
+    release(ps)
+    await early
     await req('/status')
     expect(s.calls.filter(c => c.method === 'worktree.ps')).toHaveLength(2)
   })
