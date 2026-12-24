@@ -26,7 +26,7 @@ Rulesets "main via PR" / "develop via PR" require the `check` job on an up-to-da
 
 - Never log or commit the Orca `authToken`, the bridge bearer token, tailnet hostnames or IPs. `scripts/secret-check.mjs` enforces the last three in CI. Placeholder origin: `https://YOUR-HOST.YOUR-TAILNET.ts.net`.
 - The bridge binds 127.0.0.1 only and is exposed with `tailscale serve`.
-- The glasses never send a permanent grant: approval option ids ending `_always` are refused by the bridge and shown "on phone only" in the plugin.
-- Orca RPCs used here (`worktree.ps`, `agentSession.history`, `agentSession.respondTo*`) are internal and unversioned. After an Orca update run the smoke test.
+- The glasses never send a permanent grant: approval options whose Orca `intent` is not `allow_once` or `reject_once` are refused by the bridge and shown "on phone only" in the plugin.
+- Orca RPCs used here (`worktree.ps`, `agentSession.history`, `agentSession.respondTo*`) are internal and unversioned. After an Orca update run the smoke test with `--answer` on a throwaway chat; without it only `/status` is checked.
 - Glasses are greyscale 576×288; dim elements use very dark greys (`#121212`, `#2a2a2a`).
 - Commit messages: English Conventional Commits.

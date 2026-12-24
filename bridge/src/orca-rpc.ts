@@ -1,5 +1,5 @@
 // Client for orcad's local unix socket: one JSON line per request, NDJSON replies.
-// The socket path and owner token live in <ORCA_USER_DATA_PATH>/orca-runtime.json
+// The socket path and owner token live in orca-runtime.json in Orca's data folder
 // and change when orcad restarts, so the file is re-read on every call.
 import { connect } from 'node:net'
 import { readFileSync } from 'node:fs'
@@ -16,15 +16,20 @@ export class OrcaError extends Error {
   }
 }
 
-const defaultDir = () => process.env.ORCA_USER_DATA_PATH || join(homedir(), '.orca')
+/** Where Orca keeps its runtime file: the host daemon in ~/.orca, the desktop app in its own profile. */
+export function runtimeDirs(platform: NodeJS.Platform = process.platform, home = homedir()): string[] {
+  if (process.env.ORCA_USER_DATA_PATH) return [process.env.ORCA_USER_DATA_PATH]
+  const app = platform === 'darwin' ? join(home, 'Library', 'Application Support', 'orca')
+    : join(process.env.XDG_CONFIG_HOME || join(home, '.config'), 'orca')
+  return [join(home, '.orca'), app]
+}
 
-export function readRuntime(dir = defaultDir()): { socketPath: string; authToken: string } {
+export function readRuntime(dirs: string | string[] = runtimeDirs()): { socketPath: string; authToken: string } {
   let meta: any
-  try {
-    meta = JSON.parse(readFileSync(join(dir, 'orca-runtime.json'), 'utf8'))
-  } catch {
-    throw new OrcaError('unavailable', 'Orca runtime file not readable')
+  for (const dir of [dirs].flat()) {
+    try { meta = JSON.parse(readFileSync(join(dir, 'orca-runtime.json'), 'utf8')); break } catch { /* try the next one */ }
   }
+  if (!meta) throw new OrcaError('unavailable', `no readable orca-runtime.json in ${[dirs].flat().join(' or ')} (is Orca running? set ORCA_USER_DATA_PATH if it is elsewhere)`)
   const unix = (meta?.transports ?? []).find((t: any) => t?.kind === 'unix')
   if (!unix?.endpoint || typeof meta.authToken !== 'string') {
     throw new OrcaError('unavailable', 'Orca runtime has no unix transport')

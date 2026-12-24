@@ -74,7 +74,7 @@ describe('boardBanner', () => {
   it('says the screen is frozen when polling stopped', () =>
     expect(boardBanner({ now: NOW, lastOkAt: NOW - 7 * MIN, error: null, polling: false })).toBe('■ 멈춤 · 7분 전 화면 — 아무 제스처나 하면 갱신'))
   it('says the connection dropped with a hint', () =>
-    expect(boardBanner({ now: NOW, lastOkAt: NOW - 2 * MIN, error: 'network', polling: true })).toBe('※ 연결 끊김 · 2분 전 화면 — 폰 Tailscale 확인'))
+    expect(boardBanner({ now: NOW, lastOkAt: NOW - 2 * MIN, error: 'network', polling: true })).toBe('※ 연결 끊김 · 2분 전 화면 — 폰 Tailscale·브리지 확인'))
 })
 
 const approval: ItemDetail = {
@@ -99,7 +99,10 @@ describe('itemText', () => {
   })
   it('read-only prompts point to the phone', () => {
     const ro: ItemDetail = { message: '', prompt: { kind: 'question', itemId: 'q', revision: 1, text: 'Setup', readOnly: true, options: [] } }
-    expect(itemText(status.items[1], ro, 0, NOW)).toContain('※ 여러 개 고르는 질문이에요 — 폰에서 답하세요')
+    expect(itemText(status.items[1], ro, 0, NOW)).toContain('※ 안경에서 못 답하는 질문이에요 — 폰에서 답하세요')
+    expect(itemText(status.items[1], ro, 0, NOW)).not.toContain('전체 보기')
+    const long: ItemDetail = { ...ro, prompt: { ...ro.prompt!, text: 'line\n'.repeat(8) } }
+    expect(itemText(status.items[1], long, 0, NOW)).toContain('> ¶ 전체 보기')
   })
   it('scrolls a message by the cursor offset', () => {
     const msg: ItemDetail = { message: Array.from({ length: 20 }, (_, i) => `줄 ${i}`).join('\n'), prompt: null }
@@ -132,7 +135,7 @@ describe('confirmText', () => {
 describe('copy', () => {
   it('errors say what to check, in Korean', () => {
     expect(errorText('orca_unavailable')).toBe('호스트의 Orca가 꺼져 있어요')
-    expect(errorText('network')).toBe('브리지에 못 닿았어요 — 폰 Tailscale 확인')
+    expect(errorText('network')).toBe('브리지에 못 닿았어요 — 폰 Tailscale·브리지 확인')
     expect(errorText('unauthorized')).toBe('연결이 풀렸어요 — 폰에서 다시 연결')
     expect(errorText('not_configured')).toBe('폰의 Even 앱 → Orca Glance에서 연결하세요')
   })

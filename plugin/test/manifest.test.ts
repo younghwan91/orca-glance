@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { manifestFor, buildEnv } from '../scripts/manifest.mjs'
 
 const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8'))
@@ -18,6 +16,8 @@ describe('manifest', () => {
   })
   it('manifestFor rejects non-https origins', () => {
     expect(() => manifestFor(app, 'http://box.example')).toThrow(/https/)
+    expect(() => manifestFor(app, 'box.example')).toThrow(/https/)
+    expect(() => manifestFor(app, app.permissions[0].whitelist[0])).toThrow(/replace YOUR-HOST/)
   })
 })
 
