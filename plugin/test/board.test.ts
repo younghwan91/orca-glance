@@ -99,7 +99,10 @@ describe('itemText', () => {
   })
   it('read-only prompts point to the phone', () => {
     const ro: ItemDetail = { message: '', prompt: { kind: 'question', itemId: 'q', revision: 1, text: 'Setup', readOnly: true, options: [] } }
-    expect(itemText(status.items[1], ro, 0, NOW)).toContain('※ 여러 개 고르는 질문이에요 — 폰에서 답하세요')
+    expect(itemText(status.items[1], ro, 0, NOW)).toContain('※ 안경에서 못 답하는 질문이에요 — 폰에서 답하세요')
+    expect(itemText(status.items[1], ro, 0, NOW)).not.toContain('전체 보기')
+    const long: ItemDetail = { ...ro, prompt: { ...ro.prompt!, text: 'line\n'.repeat(8) } }
+    expect(itemText(status.items[1], long, 0, NOW)).toContain('> ¶ 전체 보기')
   })
   it('scrolls a message by the cursor offset', () => {
     const msg: ItemDetail = { message: Array.from({ length: 20 }, (_, i) => `줄 ${i}`).join('\n'), prompt: null }

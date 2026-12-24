@@ -158,7 +158,10 @@ export function itemText(item: StatusItem | undefined, detail: ItemDetail | null
   }
   const all = promptLines(detail)
   const body = all.length > PROMPT_LINES ? [...all.slice(0, PROMPT_LINES), `(+${all.length - PROMPT_LINES}줄)`] : all
-  if (p.readOnly) return [head, ...body, '', `${ICON.alert} 여러 개 고르는 질문이에요 — 폰에서 답하세요`].join('\n')
+  if (p.readOnly) {
+    const full = hasFullView(detail) ? [`${marker(true)}${FULL_VIEW}`] : []
+    return [head, ...body, '', ...full, `${ICON.alert} 안경에서 못 답하는 질문이에요 — 폰에서 답하세요`].join('\n')
+  }
   const entries = p.options.map((o, i) => `${NUM[i] ?? `${i + 1}.`} ${cleanMarked(o.label)}${o.phoneOnly ? ' — 폰에서만' : ''}`)
   if (hasFullView(detail)) entries.push(FULL_VIEW)
   const start = windowStart(cursor, entries.length, OPTION_ROWS)
