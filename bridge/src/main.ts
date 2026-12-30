@@ -1,8 +1,18 @@
-import { loadConfig, defaultConfigPath } from './config.js'
+import { loadConfig, defaultConfigPath, DEFAULT_PORT } from './config.js'
 import { OrcaRpc, readRuntime } from './orca-rpc.js'
 import { createServer } from './server.js'
 
 const path = defaultConfigPath()
+// Before loadConfig, which creates the file.
+if (process.argv.slice(2).some((a) => a === '--help' || a === '-h')) {
+  console.log(`Usage: node bridge/dist/main.js [--help | -h]
+
+Starts the orca-glance bridge on 127.0.0.1.
+
+Config file:   ${path} (created on first run)
+Default port:  ${DEFAULT_PORT} ("port" in the config file changes it)`)
+  process.exit(0)
+}
 const die = (message: string): never => { console.error(message); process.exit(1) }
 let config: ReturnType<typeof loadConfig>
 try { config = loadConfig(path) } catch (e) { config = die((e as Error).message) }

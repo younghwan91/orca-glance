@@ -5,6 +5,7 @@ Runs on the machine where Orca's host (`orcad`) and your agents run. Reads agent
 ```bash
 npm ci && npm run build -w bridge
 node bridge/dist/main.js            # first run in a terminal prints the token once
+node bridge/dist/main.js --help     # usage, config file path and default port
 ```
 
 Run it as a user service and expose it inside your tailnet only. The unit runs `~/git/orca-glance/bridge/dist/main.js`; if you cloned elsewhere, edit `ExecStart` in the unit file first. It finds `node` on systemd's own PATH: with nvm or similar, put the absolute path of `node` there too. Stop a bridge still running in a terminal, or the port is taken.
